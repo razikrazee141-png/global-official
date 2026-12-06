@@ -18,7 +18,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
 
   const images =
     product.product_images && product.product_images.length > 0
-      ? product.product_images
+      ? [...product.product_images].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
       : [
           {
             id: "default",
@@ -250,6 +250,23 @@ export function ProductDetailClient({ product }: { product: Product }) {
               This product requires custom tooling/quotation approval. Submit your specs and artwork at checkout—payment will unlock once our team approves the final quotation.
             </div>
           )}
+
+          {Array.isArray(product.customization_schema?.specifications) &&
+            product.customization_schema.specifications.length > 0 && (
+              <div className="mt-5 rounded-xl border border-neutral-200 bg-white p-4">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-brand-gold-hover">
+                  Product Specifications
+                </h2>
+                <dl className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                  {product.customization_schema.specifications.map((spec, idx) => (
+                    <div key={`${spec.label}-${idx}`} className="rounded-md bg-brand-light-grey px-3 py-2 text-xs">
+                      <dt className="text-neutral-500">{spec.label}</dt>
+                      <dd className="font-semibold text-brand-black">{spec.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
 
           {/* Quantity Input */}
           <div className="mt-6">

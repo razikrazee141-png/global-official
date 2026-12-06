@@ -22,10 +22,17 @@ import {
 } from "@/services/whatsapp.service";
 import { generateInvoicePdf } from "@/services/invoice.service";
 import { buildSalesReport, ordersToCsv } from "@/services/reports.service";
-import { CUSTOMER_DESIGN_MIME_TYPES, validateUploadFile } from "@/lib/security/file-validation";
+import {
+  CUSTOMER_DESIGN_MIME_TYPES,
+  PRODUCT_IMAGE_MIME_TYPES,
+  validateUploadFile,
+} from "@/lib/security/file-validation";
+import { resolveUniqueSlug, slugifyProductName } from "@/lib/catalog/slug";
 import {
   offlineOrderSchema,
   onlineCheckoutSchema,
+  productPatchSchema,
+  productUpsertSchema,
   trackOrderRequestOtpSchema,
 } from "@/lib/validators/schemas";
 import type { OrderItemRecord, OrderRecord } from "@/types/database";
@@ -428,5 +435,98 @@ describe("7. File Upload & Schema Validation + SQL RLS Integrity", () => {
 
     assert.ok(m1.includes("generate_gc_order_number"));
     assert.ok(m1.includes("prevent_order_number_change"));
+  });
+});
+
+describe("8. Product Management Enhancement: Slugs, Permissions, Archiving & Validation", () => {
+  it("generates unique product slugs on name collision", () => {
+    assert.equal(slugifyProductName("Custom Gold Hex Keychain!"), "custom-gold-hex-keychain");
+    const existing = new Set(["custom-gold-hex-keychain", "custom-gold-hex-keychain-2"]);
+    assert.equal(
+      resolveUniqueSlug("Custom Gold Hex Keychain", existing),
+      "custom-gold-hex-keychain-3"
+    );
+  });
+
+  it("enforces Super Admin vs Product Manager vs Other Admin product permissions", () => {
+    assert.equal(roleHasPermission("super_admin", "products.read"), true);
+    assert.equal(roleHasPermission("super_admin", "products.manage"), true);
+    assert.equal(roleHasPermission("super_admin", "products.delete_permanent"), true);
+
+    assert.equal(roleHasPermission("product_manager", "products.read"), true);
+    assert.equal(roleHasPermission("product_manager", "products.manage"), true);
+    assert.equal(roleHasPermission("product_manager", "products.delete_permanent"), false);
+
+    assert.equal(roleHasPermission("order_manager", "products.read"), true);
+    assert.equal(roleHasPermission("order_manager", "products.manage"), false);
+    assert.equal(roleHasPermission("support_staff", "products.read"), true);
+    assert.equal(roleHasPermission("support_staff", "products.manage"), false);
+  });
+
+  it("blocks archived products from new purchases while preserving catalog checks", () => {
+    const archivedProduct = {
+      ...STARTER_PRODUCTS[0],
+      is_archived: true,
+      is_active: false,
+    };
+    assert.throws(
+      () =>
+        calculateServerOrderTotals({
+          requestedItems: [{ productId: archivedProduct.id, quantity: 30 }],
+          catalogProducts: [archivedProduct],
+          settings: DEFAULT_STORE_SETTINGS,
+        }),
+      PricingValidationError
+    );
+  });
+
+  it("validates product creation/edit schemas, specs, and image uploads", () => {
+    assert.equal(
+      productUpsertSchema.safeParse({
+        sku: "GC-NEW-01",
+        name: "Executive Brass Keychain",
+        product_type: "ready_made",
+        base_price: 199,
+        min_quantity: 1,
+        max_quantity: 500,
+        stock_quantity: 100,
+        specifications: [{ label: "Material", value: "Solid Brass" }],
+      }).success,
+      true
+    );
+
+    // max_quantity < min_quantity must fail validation
+    assert.equal(
+      productUpsertSchema.safeParse({
+        sku: "GC-BAD-01",
+        name: "Invalid Range Keychain",
+        product_type: "customized",
+        base_price: 50,
+        min_quantity: 100,
+        max_quantity: 50,
+      }).success,
+      false
+    );
+
+    assert.equal(
+      productPatchSchema.safeParse({ is_archived: false, is_active: true }).success,
+      true
+    );
+
+    assert.equal(
+      validateUploadFile(
+        { name: "keychain-photo.webp", type: "image/webp", size: 512 * 1024 },
+        { allowedMimeTypes: PRODUCT_IMAGE_MIME_TYPES, maxSizeMb: 5 }
+      ).valid,
+      true
+    );
+
+    const m4 = fs.readFileSync(
+      path.join(process.cwd(), "supabase/migrations/0004_product_permissions.sql"),
+      "utf8"
+    );
+    assert.ok(m4.includes("products.read"));
+    assert.ok(m4.includes("products.delete_permanent"));
+    assert.ok(m4.includes("products_admin_delete"));
   });
 });

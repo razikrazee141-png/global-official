@@ -8,7 +8,9 @@ export const ROLE_PERMISSION_MAP: Record<AdminRoleSlug, PermissionCode[]> = {
     "orders.update",
     "production.update",
     "production.media",
+    "products.read",
     "products.manage",
+    "products.delete_permanent",
     "payments.read",
     "payments.manage",
     "payments.refund",
@@ -24,16 +26,19 @@ export const ROLE_PERMISSION_MAP: Record<AdminRoleSlug, PermissionCode[]> = {
     "orders.read",
     "orders.create_offline",
     "orders.update",
+    "products.read",
     "whatsapp.send",
     "invoices.generate",
   ],
   production_manager: [
     "orders.read",
+    "products.read",
     "production.update",
     "production.media",
   ],
   accounts_manager: [
     "orders.read",
+    "products.read",
     "payments.read",
     "payments.manage",
     "payments.refund",
@@ -41,8 +46,8 @@ export const ROLE_PERMISSION_MAP: Record<AdminRoleSlug, PermissionCode[]> = {
     "reports.view",
     "reports.export",
   ],
-  product_manager: ["products.manage"],
-  support_staff: ["orders.read", "whatsapp.send"],
+  product_manager: ["products.read", "products.manage"],
+  support_staff: ["orders.read", "products.read", "whatsapp.send"],
 };
 
 export function roleHasPermission(role: AdminRoleSlug, permission: PermissionCode): boolean {

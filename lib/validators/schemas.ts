@@ -122,27 +122,74 @@ export const refundSchema = z.object({
   reason: z.string().trim().min(3).max(500),
 });
 
-export const productUpsertSchema = z.object({
-  category_id: z.string().uuid().nullable().optional(),
-  sku: z.string().trim().min(2).max(60),
-  name: z.string().trim().min(2).max(160),
-  slug: z.string().trim().min(2).max(180),
-  short_description: z.string().trim().max(300).nullable().optional(),
-  description: z.string().trim().max(4000).nullable().optional(),
-  product_type: z.enum(["ready_made", "customized"]),
-  base_price: z.number().min(0),
-  requires_quotation: z.boolean().default(false),
-  min_quantity: z.number().int().min(1).default(1),
-  max_quantity: z.number().int().min(1).default(10000),
-  stock_quantity: z.number().int().min(0).default(0),
-  track_inventory: z.boolean().default(false),
-  available_shapes: z.array(z.string()).default([]),
-  available_colors: z.array(z.string()).default([]),
-  is_featured: z.boolean().default(false),
-  is_active: z.boolean().default(true),
-  is_archived: z.boolean().default(false),
-  image_paths: z.array(z.string()).optional(),
+export const productSpecificationSchema = z.object({
+  label: z.string().trim().min(1, "Specification label is required").max(80),
+  value: z.string().trim().min(1, "Specification value is required").max(240),
 });
+
+export const productUpsertSchema = z
+  .object({
+    category_id: z.string().uuid().nullable().optional(),
+    sku: z.string().trim().min(2, "SKU is required").max(60),
+    name: z.string().trim().min(2, "Product name is required").max(160),
+    slug: z.string().trim().max(180).optional(),
+    short_description: z.string().trim().max(300).nullable().optional(),
+    description: z.string().trim().max(4000).nullable().optional(),
+    product_type: z.enum(["ready_made", "customized"]),
+    base_price: z.number().min(0, "Price cannot be negative"),
+    requires_quotation: z.boolean().default(false),
+    min_quantity: z.number().int().min(1, "Minimum quantity must be at least 1").default(1),
+    max_quantity: z.number().int().min(1).default(10000),
+    stock_quantity: z.number().int().min(0, "Stock cannot be negative").default(0),
+    track_inventory: z.boolean().default(false),
+    available_shapes: z.array(z.string().trim().min(1)).default([]),
+    available_colors: z.array(z.string().trim().min(1)).default([]),
+    specifications: z.array(productSpecificationSchema).default([]),
+    customization_schema: z.record(z.unknown()).optional(),
+    is_featured: z.boolean().default(false),
+    is_active: z.boolean().default(true),
+    is_archived: z.boolean().default(false),
+    image_paths: z.array(z.string().trim().min(1)).max(12).optional(),
+  })
+  .refine((data) => data.max_quantity >= data.min_quantity, {
+    message: "Maximum order quantity must be greater than or equal to minimum order quantity",
+    path: ["max_quantity"],
+  });
+
+export const productPatchSchema = z
+  .object({
+    category_id: z.string().uuid().nullable().optional(),
+    sku: z.string().trim().min(2).max(60).optional(),
+    name: z.string().trim().min(2).max(160).optional(),
+    slug: z.string().trim().min(2).max(180).optional(),
+    short_description: z.string().trim().max(300).nullable().optional(),
+    description: z.string().trim().max(4000).nullable().optional(),
+    product_type: z.enum(["ready_made", "customized"]).optional(),
+    base_price: z.number().min(0).optional(),
+    requires_quotation: z.boolean().optional(),
+    min_quantity: z.number().int().min(1).optional(),
+    max_quantity: z.number().int().min(1).optional(),
+    stock_quantity: z.number().int().min(0).optional(),
+    track_inventory: z.boolean().optional(),
+    available_shapes: z.array(z.string().trim().min(1)).optional(),
+    available_colors: z.array(z.string().trim().min(1)).optional(),
+    specifications: z.array(productSpecificationSchema).optional(),
+    customization_schema: z.record(z.unknown()).optional(),
+    is_featured: z.boolean().optional(),
+    is_active: z.boolean().optional(),
+    is_archived: z.boolean().optional(),
+    image_paths: z.array(z.string().trim().min(1)).max(12).optional(),
+  })
+  .refine(
+    (data) =>
+      data.min_quantity === undefined ||
+      data.max_quantity === undefined ||
+      data.max_quantity >= data.min_quantity,
+    {
+      message: "Maximum order quantity must be greater than or equal to minimum order quantity",
+      path: ["max_quantity"],
+    }
+  );
 
 export const trackOrderRequestOtpSchema = z.object({
   orderNumber: z.string().trim().regex(/^GC-\d{4}-\d{5}$/i, "Enter a valid Order ID (e.g., GC-2026-00001)"),

@@ -49,7 +49,9 @@ export type PermissionCode =
   | "orders.update"
   | "production.update"
   | "production.media"
+  | "products.read"
   | "products.manage"
+  | "products.delete_permanent"
   | "payments.read"
   | "payments.manage"
   | "payments.refund"
@@ -83,6 +85,11 @@ export interface ProductImage {
   sort_order: number;
 }
 
+export interface ProductSpecification {
+  label: string;
+  value: string;
+}
+
 export interface Product {
   id: string;
   category_id: string | null;
@@ -98,12 +105,17 @@ export interface Product {
   max_quantity: number;
   stock_quantity: number;
   track_inventory: boolean;
-  customization_schema: Record<string, unknown>;
+  customization_schema: Record<string, unknown> & {
+    specifications?: ProductSpecification[];
+  };
   available_shapes: string[];
   available_colors: string[];
   is_featured: boolean;
   is_active: boolean;
   is_archived: boolean;
+  created_at?: string;
+  updated_at?: string;
+  historical_order_count?: number;
   category?: Category | null;
   product_images?: ProductImage[];
 }
