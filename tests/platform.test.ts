@@ -1,0 +1,432 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { STARTER_PRODUCTS, DEFAULT_STORE_SETTINGS } from "@/lib/catalog/fallback-catalog";
+import { calculateServerOrderTotals, PricingValidationError } from "@/services/pricing.service";
+import {
+  verifyRazorpayPaymentSignature,
+  verifyRazorpayWebhookSignature,
+} from "@/services/payments.service";
+import {
+  createTrackingOtpChallenge,
+  formatOrderNumber,
+  mapStatusChangeToWhatsAppEvent,
+  verifyTrackingOtpChallenge,
+} from "@/services/orders.service";
+import { roleHasPermission } from "@/lib/auth/permissions";
+import {
+  buildMetaWhatsAppTemplatePayload,
+  dispatchWhatsAppNotification,
+} from "@/services/whatsapp.service";
+import { generateInvoicePdf } from "@/services/invoice.service";
+import { buildSalesReport, ordersToCsv } from "@/services/reports.service";
+import { CUSTOMER_DESIGN_MIME_TYPES, validateUploadFile } from "@/lib/security/file-validation";
+import {
+  offlineOrderSchema,
+  onlineCheckoutSchema,
+  trackOrderRequestOtpSchema,
+} from "@/lib/validators/schemas";
+import type { OrderItemRecord, OrderRecord } from "@/types/database";
+
+describe("1. Server-Side Pricing & Cart Validation", () => {
+  it("computes accurate totals, free delivery threshold, and taxes from catalog", () => {
+    const readyProduct = STARTER_PRODUCTS.find((p) => p.slug === "signature-gold-hex-keychain")!;
+    const result = calculateServerOrderTotals({
+      requestedItems: [{ productId: readyProduct.id, quantity: 20 }],
+      catalogProducts: STARTER_PRODUCTS,
+      settings: DEFAULT_STORE_SETTINGS,
+    });
+
+    assert.equal(result.requiresQuotation, false);
+    assert.equal(result.subtotalAmount, 2980);
+    assert.equal(result.deliveryCharge, 0);
+    assert.equal(result.taxAmount, 536.4);
+    assert.equal(result.totalAmount, 3516.4);
+    assert.equal(result.amountInPaise, 351640);
+  });
+
+  it("flags quotation-required custom products so unapproved payments are blocked", () => {
+    const metalQuoteProduct = STARTER_PRODUCTS.find(
+      (p) => p.slug === "laser-engraved-executive-metal-keychain"
+    )!;
+    const result = calculateServerOrderTotals({
+      requestedItems: [{ productId: metalQuoteProduct.id, quantity: 25 }],
+      catalogProducts: STARTER_PRODUCTS,
+      settings: DEFAULT_STORE_SETTINGS,
+    });
+    assert.equal(result.requiresQuotation, true);
+  });
+
+  it("rejects quantities below MOQ", () => {
+    const customAcrylic = STARTER_PRODUCTS.find(
+      (p) => p.slug === "custom-die-cut-acrylic-keychain"
+    )!;
+    assert.throws(
+      () =>
+        calculateServerOrderTotals({
+          requestedItems: [{ productId: customAcrylic.id, quantity: 5 }],
+          catalogProducts: STARTER_PRODUCTS,
+          settings: DEFAULT_STORE_SETTINGS,
+        }),
+      PricingValidationError
+    );
+  });
+});
+
+describe("2. Razorpay Signature & Webhook Verification", () => {
+  it("verifies valid payment signature and rejects tampered signatures", () => {
+    const secret = "test_rzp_secret_12345";
+    const orderId = "order_RzpTest001";
+    const paymentId = "pay_RzpTest999";
+    const validSig = crypto
+      .createHmac("sha256", secret)
+      .update(`${orderId}|${paymentId}`)
+      .digest("hex");
+
+    assert.equal(
+      verifyRazorpayPaymentSignature({
+        razorpayOrderId: orderId,
+        razorpayPaymentId: paymentId,
+        razorpaySignature: validSig,
+        secret,
+      }),
+      true
+    );
+
+    assert.equal(
+      verifyRazorpayPaymentSignature({
+        razorpayOrderId: orderId,
+        razorpayPaymentId: "pay_tampered",
+        razorpaySignature: validSig,
+        secret,
+      }),
+      false
+    );
+  });
+
+  it("verifies webhook payload HMAC signature", () => {
+    const webhookSecret = "whsec_test_999";
+    const rawBody = JSON.stringify({ event: "payment.captured" });
+    const sig = crypto.createHmac("sha256", webhookSecret).update(rawBody).digest("hex");
+
+    assert.equal(
+      verifyRazorpayWebhookSignature({
+        rawBody,
+        signatureHeader: sig,
+        webhookSecret,
+      }),
+      true
+    );
+    assert.equal(
+      verifyRazorpayWebhookSignature({
+        rawBody,
+        signatureHeader: "bad_sig",
+        webhookSecret,
+      }),
+      false
+    );
+  });
+});
+
+describe("3. Unique Order ID Formatting & Tracking OTP", () => {
+  it("formats GC-YYYY-NNNNN order IDs consistently", () => {
+    assert.equal(formatOrderNumber(2026, 1), "GC-2026-00001");
+    assert.equal(formatOrderNumber(2026, 428), "GC-2026-00428");
+  });
+
+  it("creates and verifies OTP challenges bound to order number and phone", () => {
+    const challenge = createTrackingOtpChallenge("GC-2026-00001", "+91 9876543210");
+    assert.match(challenge.otp, /^\d{6}$/);
+
+    assert.equal(
+      verifyTrackingOtpChallenge({
+        orderNumber: "GC-2026-00001",
+        phone: "9876543210",
+        otp: challenge.otp,
+        challengeToken: challenge.challengeToken,
+      }),
+      true
+    );
+
+    assert.equal(
+      verifyTrackingOtpChallenge({
+        orderNumber: "GC-2026-00001",
+        phone: "9876543210",
+        otp: "000000",
+        challengeToken: challenge.challengeToken,
+      }),
+      false
+    );
+  });
+
+  it("maps status transitions to WhatsApp automation events", () => {
+    assert.equal(mapStatusChangeToWhatsAppEvent("production"), "production_started");
+    assert.equal(mapStatusChangeToWhatsAppEvent("ready"), "product_ready");
+    assert.equal(mapStatusChangeToWhatsAppEvent("completed", "shipped"), "order_shipped");
+    assert.equal(mapStatusChangeToWhatsAppEvent("completed", "delivered"), "order_delivered");
+  });
+});
+
+describe("4. Multi-Admin RBAC Permission Enforcement", () => {
+  it("enforces strict role-based boundaries across all 6 admin roles", () => {
+    assert.equal(roleHasPermission("super_admin", "admins.manage"), true);
+    assert.equal(roleHasPermission("super_admin", "settings.manage"), true);
+
+    assert.equal(roleHasPermission("order_manager", "orders.create_offline"), true);
+    assert.equal(roleHasPermission("order_manager", "payments.refund"), false);
+
+    assert.equal(roleHasPermission("production_manager", "production.update"), true);
+    assert.equal(roleHasPermission("production_manager", "production.media"), true);
+    assert.equal(roleHasPermission("production_manager", "payments.manage"), false);
+
+    assert.equal(roleHasPermission("accounts_manager", "payments.refund"), true);
+    assert.equal(roleHasPermission("accounts_manager", "invoices.generate"), true);
+    assert.equal(roleHasPermission("accounts_manager", "products.manage"), false);
+
+    assert.equal(roleHasPermission("product_manager", "products.manage"), true);
+    assert.equal(roleHasPermission("product_manager", "orders.read"), false);
+
+    assert.equal(roleHasPermission("support_staff", "orders.read"), true);
+    assert.equal(roleHasPermission("support_staff", "orders.create_offline"), false);
+  });
+});
+
+describe("5. WhatsApp Cloud API Payload & Honest Credential Guard", () => {
+  it("builds valid Meta WhatsApp Business Cloud API template payload", () => {
+    const payload = buildMetaWhatsAppTemplatePayload({
+      toPhone: "9876543210",
+      templateName: "gc_order_confirmed",
+      variables: ["Apex Motors", "GC-2026-00001", "https://globalcreations.in/track-order"],
+    });
+
+    assert.equal(payload.messaging_product, "whatsapp");
+    assert.equal(payload.to, "919876543210");
+    assert.equal(payload.template.name, "gc_order_confirmed");
+    assert.equal(payload.template.components[0]?.parameters.length, 3);
+  });
+
+  it("reports awaiting_credentials cleanly when Meta credentials are absent", async () => {
+    const res = await dispatchWhatsAppNotification({
+      recipientPhone: "9876543210",
+      eventKey: "order_confirmed",
+      variables: ["Test", "GC-2026-00001", "https://localhost:3000/track-order"],
+    });
+    assert.equal(res.status, "awaiting_credentials");
+    assert.equal(res.success, false);
+  });
+});
+
+describe("6. PDF Invoice Generation & Reporting", () => {
+  const sampleOrder: OrderRecord = {
+    id: "00000000-0000-0000-0000-000000000001",
+    order_number: "GC-2026-00001",
+    invoice_number: "INV-GC-2026-00001",
+    customer_id: null,
+    order_source: "offline",
+    customer_name: "Sample Organization",
+    customer_email: "client@example.com",
+    customer_phone: "9876543210",
+    business_name: "Sample Org",
+    shipping_address: {
+      recipient_name: "Sample Organization",
+      phone: "9876543210",
+      address_line: "MG Road",
+      city: "Bengaluru",
+      district: "Bengaluru Urban",
+      state: "Karnataka",
+      pin_code: "560001",
+      country: "India",
+    },
+    order_status: "ready",
+    fulfillment_status: "packed",
+    payment_status: "processing",
+    quotation_required: false,
+    quotation_status: "not_required",
+    subtotal_amount: 4500,
+    discount_amount: 0,
+    delivery_charge: 0,
+    tax_amount: 810,
+    total_amount: 5310,
+    advance_paid: 2500,
+    balance_due: 2810,
+    estimated_completion_date: "2026-12-20",
+    customer_notes: null,
+    internal_notes: "Internal test note",
+    razorpay_order_id: null,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+
+  const sampleItems: OrderItemRecord[] = [
+    {
+      id: "00000000-0000-0000-0000-000000000002",
+      order_id: sampleOrder.id,
+      product_id: null,
+      product_name: "Custom Die-Cut Acrylic Keychain",
+      sku: "GC-ACR-CUST-01",
+      product_type: "customized",
+      quantity: 100,
+      unit_price: 45,
+      line_total: 4500,
+      customization_data: {},
+    },
+  ];
+
+  it("generates a valid PDF invoice document", async () => {
+    const pdf = await generateInvoicePdf({
+      order: sampleOrder,
+      items: sampleItems,
+      payments: [
+        {
+          payment_method: "upi",
+          payment_stage: "advance",
+          amount: 2500,
+          transaction_reference: "UPI123456",
+          gateway_payment_id: null,
+          paid_at: new Date().toISOString(),
+        },
+      ],
+      settings: DEFAULT_STORE_SETTINGS,
+    });
+
+    const header = Buffer.from(pdf.slice(0, 5)).toString("utf8");
+    assert.equal(header, "%PDF-");
+    assert.ok(pdf.length > 1000);
+  });
+
+  it("aggregates sales reports and exports CSV", () => {
+    const summary = buildSalesReport({
+      orders: [sampleOrder],
+      items: sampleItems,
+      payments: [{ payment_method: "upi", amount: 2500, status: "captured" }],
+      refunds: [],
+    });
+
+    assert.equal(summary.totalOrders, 1);
+    assert.equal(summary.offlineOrders, 1);
+    assert.equal(summary.pendingOfflineBalances, 2810);
+    assert.equal(summary.totalRevenue, 5310);
+
+    const csv = ordersToCsv([sampleOrder]);
+    assert.ok(csv.includes("GC-2026-00001"));
+    assert.ok(csv.includes("INV-GC-2026-00001"));
+  });
+});
+
+describe("7. File Upload & Schema Validation + SQL RLS Integrity", () => {
+  it("validates allowed JPG/PNG/PDF design uploads and blocks invalid extensions", () => {
+    assert.equal(
+      validateUploadFile(
+        { name: "brand-logo.png", type: "image/png", size: 1024 * 500 },
+        { allowedMimeTypes: CUSTOMER_DESIGN_MIME_TYPES, maxSizeMb: 5 }
+      ).valid,
+      true
+    );
+
+    assert.equal(
+      validateUploadFile(
+        { name: "payload.exe", type: "application/x-msdownload", size: 1024 },
+        { allowedMimeTypes: CUSTOMER_DESIGN_MIME_TYPES, maxSizeMb: 5 }
+      ).valid,
+      false
+    );
+
+    assert.equal(
+      validateUploadFile(
+        { name: "huge.pdf", type: "application/pdf", size: 10 * 1024 * 1024 },
+        { allowedMimeTypes: CUSTOMER_DESIGN_MIME_TYPES, maxSizeMb: 5 }
+      ).valid,
+      false
+    );
+  });
+
+  it("validates checkout, offline order, and tracking Zod schemas", () => {
+    assert.equal(
+      trackOrderRequestOtpSchema.safeParse({
+        orderNumber: "GC-2026-00001",
+        phone: "9876543210",
+      }).success,
+      true
+    );
+
+    assert.equal(
+      trackOrderRequestOtpSchema.safeParse({
+        orderNumber: "INVALID-1",
+        phone: "9876543210",
+      }).success,
+      false
+    );
+
+    assert.equal(
+      offlineOrderSchema.safeParse({
+        customerName: "Walk-in Shop",
+        customerPhone: "9876543210",
+        items: [
+          {
+            productName: "Custom Lanyard",
+            productType: "customized",
+            quantity: 50,
+            unitPrice: 55,
+          },
+        ],
+      }).success,
+      true
+    );
+
+    assert.equal(
+      onlineCheckoutSchema.safeParse({
+        items: [],
+        shippingAddress: {},
+      }).success,
+      false
+    );
+  });
+
+  it("verifies all 24 tables and RLS enablement exist in Supabase migrations", () => {
+    const m1 = fs.readFileSync(
+      path.join(process.cwd(), "supabase/migrations/0001_initial_schema.sql"),
+      "utf8"
+    );
+    const m2 = fs.readFileSync(
+      path.join(process.cwd(), "supabase/migrations/0002_rls_and_storage.sql"),
+      "utf8"
+    );
+
+    const requiredTables = [
+      "profiles",
+      "addresses",
+      "admin_roles",
+      "permissions",
+      "role_permissions",
+      "admin_memberships",
+      "categories",
+      "products",
+      "product_images",
+      "carts",
+      "cart_items",
+      "orders",
+      "order_items",
+      "order_status_history",
+      "order_files",
+      "order_media",
+      "payments",
+      "refunds",
+      "payment_events",
+      "whatsapp_logs",
+      "notification_templates",
+      "delivery_records",
+      "admin_activity_logs",
+      "store_settings",
+    ];
+
+    for (const tbl of requiredTables) {
+      assert.ok(m1.includes(`CREATE TABLE IF NOT EXISTS public.${tbl}`), `Missing table ${tbl}`);
+      assert.ok(m2.includes(`ALTER TABLE public.${tbl} ENABLE ROW LEVEL SECURITY;`), `Missing RLS ${tbl}`);
+    }
+
+    assert.ok(m1.includes("generate_gc_order_number"));
+    assert.ok(m1.includes("prevent_order_number_change"));
+  });
+});

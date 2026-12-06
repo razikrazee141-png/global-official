@@ -1,0 +1,32 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 0 0% 6.3%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 6.3%;
+    --primary: 46 64% 52%;
+    --primary-foreground: 0 0% 6.3%;
+    --secondary: 0 0% 96%;
+    --secondary-foreground: 0 0% 16%;
+    --muted: 0 0% 96%;
+    --muted-foreground: 0 0% 42%;
+    --accent: 46 64% 94%;
+    --accent-foreground: 0 0% 6.3%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 0 0% 89%;
+    --input: 0 0% 86%;
+    --ring: 46 64% 52%;
+    --radius: 0.6rem;
+  }
+
+  body {
+    background-color: #ffffff;
+    color: #101010;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+}
