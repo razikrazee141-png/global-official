@@ -13,9 +13,11 @@ import {
   Package,
   Settings,
   ShoppingBag,
+  UserCheck,
   Users,
 } from "lucide-react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
+import { RealtimeSync } from "@/components/realtime/RealtimeSync";
 import { cn } from "@/lib/utils";
 import type { AdminSessionContext } from "@/lib/auth/permissions";
 
@@ -27,6 +29,7 @@ const NAV_ITEMS = [
   { href: "/admin/payments", label: "Payments", icon: CreditCard },
   { href: "/admin/whatsapp", label: "WhatsApp", icon: MessageCircle },
   { href: "/admin/reports", label: "Reports", icon: BarChart3 },
+  { href: "/admin/users", label: "Logged-In Users", icon: UserCheck },
   { href: "/admin/roles", label: "Admins & Roles", icon: Users },
   { href: "/admin/settings", label: "Settings", icon: Settings },
 ];
@@ -57,6 +60,22 @@ export function AdminShell({
 
   return (
     <div className="flex min-h-screen bg-brand-light-grey text-brand-black">
+      {integrationStatus.supabaseAdmin && (
+        <RealtimeSync
+          tables={[
+            "users",
+            "orders",
+            "order_items",
+            "payments",
+            "refunds",
+            "products",
+            "product_images",
+            "whatsapp_logs",
+            "store_settings",
+          ]}
+          pollIntervalMs={20000}
+        />
+      )}
       {/* Sidebar */}
       <aside className="hidden w-64 flex-col bg-brand-black text-white lg:flex">
         <div className="border-b border-neutral-800 px-6 py-5">
@@ -101,7 +120,14 @@ export function AdminShell({
 
         {/* Honest Integration Readiness Box */}
         <div className="border-t border-neutral-800 p-4 text-xs">
-          <p className="font-bold uppercase tracking-wider text-brand-gold">Integrations</p>
+          <div className="flex items-center justify-between">
+            <p className="font-bold uppercase tracking-wider text-brand-gold">Integrations</p>
+            {integrationStatus.supabaseAdmin && (
+              <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Live Sync
+              </span>
+            )}
+          </div>
           <ul className="mt-2 space-y-1 text-neutral-300">
             <li>Supabase DB: {integrationStatus.supabaseAdmin ? "Connected" : "Awaiting Keys"}</li>
             <li>Razorpay: {integrationStatus.razorpay ? "Connected" : "Awaiting Keys"}</li>

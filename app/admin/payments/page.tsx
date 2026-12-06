@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { CreditCard, RotateCcw } from "lucide-react";
+import { RealtimeSync } from "@/components/realtime/RealtimeSync";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
@@ -32,16 +33,16 @@ export default function AdminPaymentsPage() {
   const [transactionReference, setTransactionReference] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const loadPayments = async () => {
+  const loadPayments = useCallback(async () => {
     const res = await fetch("/api/admin/payments");
     const data = (await res.json()) as { payments?: PaymentRow[]; error?: string };
     if (res.ok) setPayments(data.payments || []);
     else setFeedback(data.error || "Unable to fetch payments");
-  };
+  }, []);
 
   useEffect(() => {
     loadPayments();
-  }, []);
+  }, [loadPayments]);
 
   const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,6 +87,12 @@ export default function AdminPaymentsPage() {
 
   return (
     <div className="min-h-screen bg-brand-light-grey px-4 py-8 sm:px-8">
+      <RealtimeSync
+        tables={["payments", "refunds", "orders"]}
+        onSync={loadPayments}
+        refreshRouter={false}
+        pollIntervalMs={15000}
+      />
       <div className="mx-auto max-w-6xl space-y-6">
         <div>
           <Link href="/admin" className="text-xs font-semibold text-brand-gold-hover hover:underline">

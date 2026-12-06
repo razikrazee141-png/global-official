@@ -33,6 +33,7 @@ const db = createClient(url, secretKey, {
 
 async function main() {
   const tables = [
+    "users",
     "profiles",
     "addresses",
     "admin_roles",

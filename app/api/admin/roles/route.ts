@@ -90,6 +90,17 @@ export async function POST(request: Request) {
     email: parsed.data.email,
   });
 
+  await db
+    .from("users")
+    .upsert({
+      id: createdUser.user.id,
+      email: parsed.data.email,
+      full_name: parsed.data.fullName,
+      role: parsed.data.roleSlug,
+      email_verified: true,
+    })
+    .then(() => undefined, () => undefined);
+
   const { data: membership, error: memErr } = await db
     .from("admin_memberships")
     .insert({

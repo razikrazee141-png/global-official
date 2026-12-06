@@ -31,12 +31,15 @@ function LoginForm() {
 
     setLoading(true);
     const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
-    setLoading(false);
 
     if (authError) {
+      setLoading(false);
       setError(authError.message);
       return;
     }
+
+    await fetch("/api/users/sync", { method: "POST" }).catch(() => {});
+    setLoading(false);
 
     router.push(nextPath.startsWith("/") ? nextPath : "/account");
     router.refresh();

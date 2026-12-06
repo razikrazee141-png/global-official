@@ -53,13 +53,11 @@ function RegisterForm() {
     }
 
     if (data.user) {
-      await supabase.from("profiles").upsert({
-        id: data.user.id,
-        full_name: fullName,
-        business_name: businessName || null,
-        email,
-        phone,
-      });
+      await fetch("/api/users/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fullName, businessName, phone }),
+      }).catch(() => {});
     }
 
     setLoading(false);

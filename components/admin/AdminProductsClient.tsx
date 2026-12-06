@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { RealtimeSync } from "@/components/realtime/RealtimeSync";
 import {
   AlertTriangle,
   Archive,
@@ -115,12 +116,16 @@ export function AdminProductsClient({
   const [permanentDeleteChecked, setPermanentDeleteChecked] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  const refreshProducts = async () => {
+  useEffect(() => {
+    setProducts(initialProducts);
+  }, [initialProducts]);
+
+  const refreshProducts = useCallback(async () => {
     const res = await fetch("/api/admin/products");
     if (!res.ok) return;
     const data = (await res.json()) as { products?: Product[] };
     if (data.products) setProducts(data.products);
-  };
+  }, []);
 
   // Summary KPIs
   const metrics = useMemo(() => {
@@ -423,6 +428,12 @@ export function AdminProductsClient({
 
   return (
     <div className="space-y-6">
+      <RealtimeSync
+        tables={["products", "product_images", "categories", "order_items"]}
+        onSync={refreshProducts}
+        refreshRouter={false}
+        pollIntervalMs={15000}
+      />
       {/* Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>

@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { MessageCircle, RefreshCw, Send } from "lucide-react";
+import { RealtimeSync } from "@/components/realtime/RealtimeSync";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
@@ -37,7 +38,7 @@ export default function AdminWhatsAppPage() {
   const [variablesRaw, setVariablesRaw] = useState("Customer, GC-2026-00001, https://globalcreations.in/track-order");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     const res = await fetch("/api/admin/whatsapp");
     const data = (await res.json()) as { logs?: WaLog[]; templates?: WaTemplate[]; error?: string };
     if (res.ok) {
@@ -46,11 +47,11 @@ export default function AdminWhatsAppPage() {
     } else {
       setStatusMsg(data.error || "Unable to load WhatsApp logs.");
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
 
   const handleManualSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,6 +86,12 @@ export default function AdminWhatsAppPage() {
 
   return (
     <div className="min-h-screen bg-brand-light-grey px-4 py-8 sm:px-8">
+      <RealtimeSync
+        tables={["whatsapp_logs", "notification_templates"]}
+        onSync={loadData}
+        refreshRouter={false}
+        pollIntervalMs={15000}
+      />
       <div className="mx-auto max-w-6xl space-y-6">
         <div>
           <Link href="/admin" className="text-xs font-semibold text-brand-gold-hover hover:underline">

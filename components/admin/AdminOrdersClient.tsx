@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { FileText, Search, Upload } from "lucide-react";
+import { RealtimeSync } from "@/components/realtime/RealtimeSync";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
@@ -53,6 +54,22 @@ export function AdminOrdersClient({ initialOrders }: { initialOrders: OrderRecor
   const [sendWa, setSendWa] = useState(true);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setOrders(initialOrders);
+  }, [initialOrders]);
+
+  const refreshOrders = useCallback(async () => {
+    const res = await fetch("/api/admin/orders");
+    if (!res.ok) return;
+    const data = (await res.json()) as { orders?: OrderRecord[] };
+    if (data.orders) {
+      setOrders(data.orders);
+      setSelected((prev) =>
+        prev ? data.orders!.find((o) => o.id === prev.id) || data.orders![0] || null : data.orders![0] || null
+      );
+    }
+  }, []);
 
   const selectOrder = (o: OrderRecord) => {
     setSelected(o);
@@ -127,6 +144,12 @@ export function AdminOrdersClient({ initialOrders }: { initialOrders: OrderRecor
 
   return (
     <div className="space-y-6">
+      <RealtimeSync
+        tables={["orders", "order_items", "order_status_history", "order_media", "payments"]}
+        onSync={refreshOrders}
+        refreshRouter={false}
+        pollIntervalMs={15000}
+      />
       {/* Filters */}
       <Card className="grid gap-3 p-4 md:grid-cols-12">
         <div className="relative md:col-span-5">

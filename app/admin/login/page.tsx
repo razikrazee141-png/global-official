@@ -29,12 +29,15 @@ function AdminLoginForm() {
 
     setLoading(true);
     const { error: authErr } = await supabase.auth.signInWithPassword({ email, password });
-    setLoading(false);
 
     if (authErr) {
+      setLoading(false);
       setError(authErr.message);
       return;
     }
+
+    await fetch("/api/users/sync", { method: "POST" }).catch(() => {});
+    setLoading(false);
 
     router.push(nextPath.startsWith("/admin") ? nextPath : "/admin");
     router.refresh();

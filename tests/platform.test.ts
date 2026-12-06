@@ -530,3 +530,19 @@ describe("8. Product Management Enhancement: Slugs, Permissions, Archiving & Val
     assert.ok(m4.includes("products_admin_delete"));
   });
 });
+
+describe("9. Users Table, Auth Sync Triggers & Realtime Publication", () => {
+  it("defines public.users schema, RLS, triggers, backfill, and realtime publication in 0007", () => {
+    const m7 = fs.readFileSync(
+      path.join(process.cwd(), "supabase/migrations/0007_users_table_and_sync.sql"),
+      "utf8"
+    );
+    assert.ok(m7.includes("CREATE TABLE IF NOT EXISTS public.users"));
+    assert.ok(m7.includes("ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;"));
+    assert.ok(m7.includes("users_select_own_or_admin"));
+    assert.ok(m7.includes("sync_auth_user_to_public"));
+    assert.ok(m7.includes("trg_sync_auth_user_insert"));
+    assert.ok(m7.includes("trg_sync_auth_user_login"));
+    assert.ok(m7.includes("ALTER PUBLICATION supabase_realtime ADD TABLE public.users"));
+  });
+});

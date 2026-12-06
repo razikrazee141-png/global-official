@@ -66,6 +66,25 @@ export type PermissionCode =
 export type PaymentMethod = "razorpay" | "cash" | "upi" | "bank_transfer" | "other";
 export type PaymentStage = "advance" | "balance" | "full" | "additional";
 
+export interface UserRecord {
+  id: string;
+  email: string | null;
+  full_name: string;
+  business_name: string | null;
+  phone: string | null;
+  avatar_url: string | null;
+  role: string;
+  auth_provider: string;
+  email_verified: boolean;
+  is_active: boolean;
+  last_sign_in_at: string | null;
+  last_login_ip: string | null;
+  login_count: number;
+  created_at: string;
+  updated_at: string;
+  order_count?: number;
+}
+
 export interface Category {
   id: string;
   name: string;
