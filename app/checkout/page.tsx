@@ -2,8 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { CheckCircle2, Lock, ShieldCheck } from "lucide-react";
+import { CheckCircle2, MessageCircle, ShieldCheck } from "lucide-react";
 import { Navbar } from "@/components/storefront/Navbar";
 import { Footer } from "@/components/storefront/Footer";
 import { Button } from "@/components/ui/button";
@@ -12,17 +11,9 @@ import { Input, Label, Textarea } from "@/components/ui/input";
 import { useCart } from "@/hooks/use-cart";
 import { formatCurrency } from "@/lib/utils";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
-
-declare global {
-  interface Window {
-    Razorpay?: new (options: Record<string, unknown>) => {
-      open: () => void;
-    };
-  }
-}
+import { buildWhatsAppOrderMessage, buildWhatsAppRedirectUrl } from "@/lib/whatsapp/order-link";
 
 export default function CheckoutPage() {
-  const router = useRouter();
   const { items, clearCart, hydrated } = useCart();
 
   const [recipientName, setRecipientName] = useState("");
@@ -35,23 +26,23 @@ export default function CheckoutPage() {
   const [pinCode, setPinCode] = useState("");
   const [country, setCountry] = useState("India");
   const [orderNotes, setOrderNotes] = useState("");
+  const [acceptedPolicies, setAcceptedPolicies] = useState(false);
 
+  const [storeConfig, setStoreConfig] = useState<{ whatsapp_number?: string; business_name?: string }>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [resultOrder, setResultOrder] = useState<{
-    orderNumber: string;
-    quotationRequired: boolean;
-    message: string;
-  } | null>(null);
+  const [whatsappRedirectUrl, setWhatsappRedirectUrl] = useState<string | null>(null);
 
   useEffect(() => {
+    fetch("/api/store-settings")
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((d: { whatsapp_number?: string; business_name?: string }) => setStoreConfig(d))
+      .catch(() => {});
+
     const supabase = createBrowserSupabaseClient();
     if (!supabase) return;
     supabase.auth.getUser().then(async ({ data }) => {
-      if (!data.user) {
-        router.replace("/login?next=/checkout");
-        return;
-      }
+      if (!data.user) return;
       setEmail(data.user.email || "");
       const { data: profile } = await supabase
         .from("profiles")
@@ -78,151 +69,45 @@ export default function CheckoutPage() {
         setCountry((prev) => prev || addr.country || "India");
       }
     });
-  }, [router]);
+  }, []);
 
-  const loadRazorpayScript = () =>
-    new Promise<boolean>((resolve) => {
-      if (typeof window !== "undefined" && window.Razorpay) {
-        resolve(true);
-        return;
-      }
-      const script = document.createElement("script");
-      script.src = "https://checkout.razorpay.com/v1/checkout.js";
-      script.onload = () => resolve(true);
-      script.onerror = () => resolve(false);
-      document.body.appendChild(script);
-    });
-
-  const handleCheckoutSubmit = async (e: React.FormEvent) => {
+  const handleCheckoutSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setSubmitting(true);
-
-    try {
-      const res = await fetch("/api/checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          items: items.map((i) => ({
-            productId: i.productId,
-            quantity: i.quantity,
-            customization: i.customization,
-          })),
-          shippingAddress: {
-            recipient_name: recipientName,
-            email,
-            phone,
-            address_line: addressLine,
-            city,
-            district,
-            state: stateName,
-            pin_code: pinCode,
-            country,
-          },
-          orderNotes,
-        }),
-      });
-
-      const data = (await res.json()) as {
-        error?: string;
-        orderId?: string;
-        orderNumber?: string;
-        quotationRequired?: boolean;
-        razorpayOrderId?: string;
-        razorpayKeyId?: string;
-        amountInPaise?: number;
-        totalAmount?: number;
-        awaitingCredentials?: boolean;
-      };
-
-      if (!res.ok) {
-        setError(data.error || "Unable to initiate checkout.");
-        setSubmitting(false);
-        return;
-      }
-
-      if (data.quotationRequired) {
-        clearCart();
-        setResultOrder({
-          orderNumber: data.orderNumber || "Pending",
-          quotationRequired: true,
-          message:
-            "Quotation request submitted. Payment will unlock once an admin reviews and approves your custom pricing.",
-        });
-        setSubmitting(false);
-        return;
-      }
-
-      if (data.awaitingCredentials || !data.razorpayOrderId || !data.razorpayKeyId) {
-        setError(
-          data.error ||
-            "Order created in pending state, but Razorpay credentials are awaiting configuration in .env.local."
-        );
-        setSubmitting(false);
-        return;
-      }
-
-      const loaded = await loadRazorpayScript();
-      if (!loaded || !window.Razorpay) {
-        setError("Failed to load Razorpay Checkout script.");
-        setSubmitting(false);
-        return;
-      }
-
-      const rzp = new window.Razorpay({
-        key: data.razorpayKeyId,
-        amount: data.amountInPaise,
-        currency: "INR",
-        name: "GLOBAL CREATIONS",
-        description: `Order ${data.orderNumber}`,
-        order_id: data.razorpayOrderId,
-        prefill: { name: recipientName, email, contact: phone },
-        theme: { color: "#D4AF37" },
-        handler: async (response: {
-          razorpay_order_id: string;
-          razorpay_payment_id: string;
-          razorpay_signature: string;
-        }) => {
-          const verifyRes = await fetch("/api/payments/razorpay/verify", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              orderId: data.orderId,
-              razorpayOrderId: response.razorpay_order_id,
-              razorpayPaymentId: response.razorpay_payment_id,
-              razorpaySignature: response.razorpay_signature,
-            }),
-          });
-          const verifyData = (await verifyRes.json()) as {
-            verified?: boolean;
-            orderNumber?: string;
-            error?: string;
-          };
-          if (!verifyRes.ok || !verifyData.verified) {
-            setError(verifyData.error || "Payment signature verification failed.");
-            setSubmitting(false);
-            return;
-          }
-          clearCart();
-          setResultOrder({
-            orderNumber: verifyData.orderNumber || data.orderNumber || "",
-            quotationRequired: false,
-            message: "Payment verified and order confirmed!",
-          });
-          setSubmitting(false);
-        },
-        modal: {
-          ondismiss: () => {
-            setError("Payment modal closed. If payment was debited, webhook reconciliation will update your order.");
-            setSubmitting(false);
-          },
-        },
-      });
-      rzp.open();
-    } catch {
-      setError("Unexpected network error during checkout.");
-      setSubmitting(false);
+    if (!acceptedPolicies) {
+      setError("Please agree to the Terms & Conditions, Privacy Policy, and Cancellation & Refund Policy.");
+      return;
     }
+
+    setSubmitting(true);
+    const msg = buildWhatsAppOrderMessage({
+      businessName: storeConfig.business_name,
+      items: items.map((i) => ({
+        productName: i.productName,
+        sku: i.sku,
+        productType: i.productType,
+        quantity: i.quantity,
+        unitPrice: i.unitPrice,
+        customization: i.customization,
+      })),
+      customer: {
+        name: recipientName,
+        phone,
+        email,
+        addressLine,
+        city,
+        district,
+        state: stateName,
+        pinCode,
+        country,
+        notes: orderNotes,
+      },
+    });
+    const waUrl = buildWhatsAppRedirectUrl(storeConfig.whatsapp_number, msg);
+    clearCart();
+    setWhatsappRedirectUrl(waUrl);
+    setSubmitting(false);
+    window.location.assign(waUrl);
   };
 
   return (
@@ -230,22 +115,23 @@ export default function CheckoutPage() {
       <Navbar />
       <main className="flex-1 bg-brand-light-grey py-10">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <h1 className="text-3xl font-bold text-brand-black">Secure Checkout</h1>
+          <h1 className="text-3xl font-bold text-brand-black">Order Confirmation &amp; Payment</h1>
 
-          {resultOrder ? (
+          {whatsappRedirectUrl ? (
             <Card className="mt-6 max-w-2xl border-brand-gold p-8">
               <CheckCircle2 className="h-10 w-10 text-emerald-600" />
               <h2 className="mt-3 text-2xl font-bold text-brand-black">
-                {resultOrder.quotationRequired ? "Quotation Request Submitted" : "Order Confirmed"}
+                Redirected to WhatsApp for Payment &amp; Confirmation
               </h2>
-              <p className="mt-2 text-sm text-neutral-600">{resultOrder.message}</p>
-              <div className="mt-4 rounded-lg bg-brand-black p-4 text-white">
-                <p className="text-xs uppercase tracking-wider text-brand-gold">Unique Order ID</p>
-                <p className="mt-1 font-mono text-2xl font-bold">{resultOrder.orderNumber}</p>
-              </div>
+              <p className="mt-2 text-sm text-neutral-600">
+                Complete your payment and confirm your specifications on WhatsApp. Once confirmed, our admin will enter your order in the system and send you your unique <strong>Order ID (GC-YYYY-NNNNN)</strong> so you can track production live.
+              </p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <Button asChild>
-                  <Link href="/orders">View My Orders</Link>
+                  <a href={whatsappRedirectUrl} target="_blank" rel="noopener noreferrer">
+                    <MessageCircle className="h-4 w-4" />
+                    Open WhatsApp Chat
+                  </a>
                 </Button>
                 <Button asChild variant="outline">
                   <Link href="/track-order">Track Order</Link>
@@ -338,6 +224,46 @@ export default function CheckoutPage() {
                     Prices, delivery charges, and taxes are re-validated from the database on the server before payment.
                   </div>
 
+                  <label className="mt-4 flex items-start gap-2.5 text-xs leading-relaxed text-neutral-600">
+                    <input
+                      type="checkbox"
+                      required
+                      checked={acceptedPolicies}
+                      onChange={(e) => setAcceptedPolicies(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-neutral-300 text-brand-black focus:ring-brand-gold"
+                    />
+                    <span>
+                      I agree to the{" "}
+                      <Link
+                        href="/terms-and-conditions"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-brand-gold-hover underline-offset-2 hover:underline"
+                      >
+                        Terms &amp; Conditions
+                      </Link>
+                      ,{" "}
+                      <Link
+                        href="/privacy-policy"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-brand-gold-hover underline-offset-2 hover:underline"
+                      >
+                        Privacy Policy
+                      </Link>
+                      , and{" "}
+                      <Link
+                        href="/cancellation-and-refund-policy"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-brand-gold-hover underline-offset-2 hover:underline"
+                      >
+                        Cancellation &amp; Refund Policy
+                      </Link>
+                      .
+                    </span>
+                  </label>
+
                   {error && (
                     <p className="mt-4 rounded-md bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
                       {error}
@@ -345,12 +271,8 @@ export default function CheckoutPage() {
                   )}
 
                   <Button type="submit" size="lg" disabled={submitting} className="mt-6 w-full">
-                    <Lock className="h-4 w-4" />
-                    {submitting
-                      ? "Processing..."
-                      : items.some((i) => i.requiresQuotation)
-                      ? "Submit Quotation Request"
-                      : "Pay Securely with Razorpay"}
+                    <MessageCircle className="h-4 w-4" />
+                    {submitting ? "Opening WhatsApp..." : "Confirm & Pay on WhatsApp"}
                   </Button>
                 </Card>
               </div>

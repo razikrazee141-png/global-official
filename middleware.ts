@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { getPublicEnv, isSupabaseConfigured } from "@/lib/env";
 
-const CUSTOMER_PROTECTED_PATHS = ["/checkout", "/account", "/orders"];
+const CUSTOMER_PROTECTED_PATHS = ["/account", "/orders"];
 
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;

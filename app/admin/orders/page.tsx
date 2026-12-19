@@ -42,7 +42,7 @@ export default async function AdminOrdersPage() {
           </p>
         </div>
         <Button asChild>
-          <Link href="/admin/orders/offline/new">+ Create Offline Order</Link>
+          <Link href="/admin/orders/offline/new">+ Enter Order &amp; Generate ID</Link>
         </Button>
       </div>
 

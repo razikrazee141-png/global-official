@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { STARTER_PRODUCTS, DEFAULT_STORE_SETTINGS } from "@/lib/catalog/fallback-catalog";
+import {
+  STARTER_CATEGORIES,
+  STARTER_PRODUCTS,
+  DEFAULT_STORE_SETTINGS,
+} from "@/lib/catalog/fallback-catalog";
 import { calculateServerOrderTotals, PricingValidationError } from "@/services/pricing.service";
 import {
   verifyRazorpayPaymentSignature,
@@ -29,12 +33,18 @@ import {
 } from "@/lib/security/file-validation";
 import { resolveUniqueSlug, slugifyProductName } from "@/lib/catalog/slug";
 import {
+  categoryUpsertSchema,
   offlineOrderSchema,
   onlineCheckoutSchema,
   productPatchSchema,
   productUpsertSchema,
   trackOrderRequestOtpSchema,
 } from "@/lib/validators/schemas";
+import {
+  buildAdminOrderIdWhatsAppUrl,
+  buildWhatsAppOrderMessage,
+  buildWhatsAppRedirectUrl,
+} from "@/lib/whatsapp/order-link";
 import type { OrderItemRecord, OrderRecord } from "@/types/database";
 
 describe("1. Server-Side Pricing & Cart Validation", () => {
@@ -544,5 +554,133 @@ describe("9. Users Table, Auth Sync Triggers & Realtime Publication", () => {
     assert.ok(m7.includes("trg_sync_auth_user_insert"));
     assert.ok(m7.includes("trg_sync_auth_user_login"));
     assert.ok(m7.includes("ALTER PUBLICATION supabase_realtime ADD TABLE public.users"));
+  });
+});
+
+describe("10. Privacy Policy, Terms & Conditions & Checkout/Register Consent", () => {
+  it("provides complete Privacy Policy and Terms & Conditions pages plus consent links", () => {
+    const privacy = fs.readFileSync(
+      path.join(process.cwd(), "app/privacy-policy/page.tsx"),
+      "utf8"
+    );
+    const terms = fs.readFileSync(
+      path.join(process.cwd(), "app/terms-and-conditions/page.tsx"),
+      "utf8"
+    );
+    const registerPage = fs.readFileSync(
+      path.join(process.cwd(), "app/register/page.tsx"),
+      "utf8"
+    );
+    const checkoutPage = fs.readFileSync(
+      path.join(process.cwd(), "app/checkout/page.tsx"),
+      "utf8"
+    );
+
+    assert.ok(privacy.includes("Razorpay"));
+    assert.ok(privacy.includes("Customer Artwork & Private Storage"));
+    assert.ok(privacy.includes("Data Retention & Your Rights"));
+    assert.ok(terms.includes("Custom Artwork & Intellectual Property"));
+    assert.ok(terms.includes("MOQ, Quotations & Production Approval"));
+    assert.ok(terms.includes("Limitation of Liability & Governing Law"));
+    assert.ok(registerPage.includes("/privacy-policy") && registerPage.includes("/terms-and-conditions"));
+    assert.ok(checkoutPage.includes("/privacy-policy") && checkoutPage.includes("/terms-and-conditions"));
+  });
+});
+
+describe("11. Updated Product Categories & Category Validation", () => {
+  it("replaces removed keychain categories with Magnetic Badge, Mobile Stand, and Customised T-Shirts", () => {
+    const slugs = new Set(STARTER_CATEGORIES.map((c) => c.slug));
+    const names = new Set(STARTER_CATEGORIES.map((c) => c.name));
+
+    assert.equal(slugs.has("metal-keychains"), false);
+    assert.equal(slugs.has("pvc-keychains"), false);
+    assert.equal(slugs.has("ready-made-keychains"), false);
+
+    assert.equal(names.has("Magnetic Badge"), true);
+    assert.equal(names.has("Mobile Stand"), true);
+    assert.equal(names.has("Customised T-Shirts"), true);
+
+    for (const cat of STARTER_CATEGORIES) {
+      assert.equal(cat.image_url, `/images/categories/${cat.slug}.jpg`);
+      assert.equal(
+        fs.existsSync(path.join(process.cwd(), "public", cat.image_url)),
+        true,
+        `Missing image for ${cat.slug}`
+      );
+    }
+
+    assert.equal(categoryUpsertSchema.safeParse({ name: "Magnetic Badge" }).success, true);
+    assert.equal(categoryUpsertSchema.safeParse({ name: "" }).success, false);
+
+    const m8 = fs.readFileSync(
+      path.join(process.cwd(), "supabase/migrations/0008_update_categories.sql"),
+      "utf8"
+    );
+    assert.ok(m8.includes("'metal-keychains', 'pvc-keychains', 'ready-made-keychains'"));
+    assert.ok(m8.includes("'Magnetic Badge'"));
+    assert.ok(m8.includes("'Mobile Stand'"));
+    assert.ok(m8.includes("'Customised T-Shirts'"));
+  });
+});
+
+describe("12. Direct Order Tracking Without OTP", () => {
+  it("supports direct Order ID + phone lookup via /api/track-order and /track-order without OTP", () => {
+    const trackPage = fs.readFileSync(
+      path.join(process.cwd(), "app/track-order/page.tsx"),
+      "utf8"
+    );
+    const trackApi = fs.readFileSync(
+      path.join(process.cwd(), "app/api/track-order/route.ts"),
+      "utf8"
+    );
+
+    assert.ok(trackPage.includes('fetch("/api/track-order"'));
+    assert.equal(trackPage.includes("request-otp"), false);
+    assert.equal(trackPage.includes("verify-otp"), false);
+    assert.ok(trackApi.includes("normalizePhone(order.customer_phone) !== normalizePhone(parsed.data.phone)"));
+    assert.equal(DEFAULT_STORE_SETTINGS.order_processing_config.require_otp_for_tracking, false);
+  });
+});
+
+describe("13. WhatsApp Order Redirect & Admin Order ID Sharing", () => {
+  it("builds formatted WhatsApp order and admin Order ID confirmation URLs", () => {
+    const msg = buildWhatsAppOrderMessage({
+      businessName: "GLOBAL CREATIONS",
+      items: [
+        {
+          productName: "Custom Die-Cut Acrylic Keychain",
+          sku: "GC-ACR-CUST-01",
+          productType: "customized",
+          quantity: 50,
+          unitPrice: 45,
+          customization: {
+            businessName: "Apex Motors",
+            contactNumber: "9876543210",
+            shape: "Hexagon",
+            selectedColors: ["Black", "Gold"],
+            designInstructions: "Print logo both sides",
+          },
+        },
+      ],
+    });
+    assert.ok(msg.includes("Custom Die-Cut Acrylic Keychain"));
+    assert.ok(msg.includes("Apex Motors"));
+    assert.ok(msg.includes("Hexagon"));
+    assert.ok(msg.includes("Order ID"));
+
+    const customerWa = buildWhatsAppRedirectUrl("9876543210", msg);
+    assert.ok(customerWa.startsWith("https://wa.me/919876543210?text="));
+
+    const adminShareWa = buildAdminOrderIdWhatsAppUrl({
+      customerPhone: "+91 98765 43210",
+      customerName: "Apex Motors",
+      orderNumber: "GC-2026-00012",
+      totalAmount: 2250,
+      advancePaid: 1000,
+      balanceDue: 1250,
+      trackingUrl: "https://globalcreations.in/track-order",
+    });
+    assert.ok(adminShareWa.startsWith("https://wa.me/919876543210?text="));
+    assert.ok(decodeURIComponent(adminShareWa).includes("GC-2026-00012"));
   });
 });

@@ -18,6 +18,7 @@ function RegisterForm() {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [acceptedPolicies, setAcceptedPolicies] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [verifyNotice, setVerifyNotice] = useState(false);
@@ -25,6 +26,11 @@ function RegisterForm() {
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (!acceptedPolicies) {
+      setError("Please agree to the Terms & Conditions and Privacy Policy to continue.");
+      return;
+    }
 
     const supabase = createBrowserSupabaseClient();
     if (!supabase) {
@@ -154,6 +160,37 @@ function RegisterForm() {
               className="mt-1"
             />
           </div>
+
+          <label className="flex items-start gap-2.5 pt-1 text-xs leading-relaxed text-neutral-600">
+            <input
+              type="checkbox"
+              required
+              checked={acceptedPolicies}
+              onChange={(e) => setAcceptedPolicies(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-neutral-300 text-brand-black focus:ring-brand-gold"
+            />
+            <span>
+              I agree to the{" "}
+              <Link
+                href="/terms-and-conditions"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-brand-gold-hover underline-offset-2 hover:underline"
+              >
+                Terms &amp; Conditions
+              </Link>{" "}
+              and{" "}
+              <Link
+                href="/privacy-policy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-brand-gold-hover underline-offset-2 hover:underline"
+              >
+                Privacy Policy
+              </Link>
+              .
+            </span>
+          </label>
 
           {error && (
             <p className="rounded-md bg-red-50 px-3 py-2 text-xs font-medium text-red-700">

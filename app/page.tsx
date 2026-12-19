@@ -12,7 +12,9 @@ import {
   Phone,
   ShieldCheck,
   Sparkles,
+  Tag,
   Truck,
+  Zap,
 } from "lucide-react";
 import { StorefrontShell } from "@/components/storefront/StorefrontShell";
 import { ProductCard } from "@/components/storefront/ProductCard";
@@ -20,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { getPublicCategories, getPublicProducts, getStoreSettings } from "@/services/catalog.service";
+import { normalizeWhatsAppDigits } from "@/lib/whatsapp/order-link";
 
 export const dynamic = "force-dynamic";
 
@@ -37,71 +40,98 @@ export default async function HomePage() {
   return (
     <StorefrontShell>
       {/* Hero Banner */}
-      <section className="relative overflow-hidden bg-brand-black text-white">
-        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-24">
-          <div className="lg:col-span-7">
-            <Badge variant="dark" className="border-brand-gold px-3 py-1 text-xs tracking-wider">
-              CUSTOMIZED KEYCHAINS &amp; PROMOTIONAL PRODUCTS
-            </Badge>
-            <h1 className="mt-5 text-4xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-6xl">
-              Crafted for Your Brand.{" "}
-              <span className="text-brand-gold">Built to Be Carried.</span>
-            </h1>
-            <p className="mt-5 max-w-2xl text-base leading-relaxed text-neutral-300 sm:text-lg">
-              Global Creations manufactures business-specific die-cut keychains, corporate lanyard keychains, laser-engraved metal editions, and ready-made promotional merchandise for shops, brands, and organizations.
-            </p>
+      <section className="relative overflow-hidden bg-[#0a0a0c] text-white">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_74%_45%,rgba(245,180,0,0.16),transparent_55%)]"
+        />
+        <div className="relative mx-auto max-w-7xl px-4 pb-8 pt-10 sm:px-6 lg:px-8 lg:pb-10 lg:pt-14">
+          <div className="grid items-center gap-8 lg:grid-cols-12">
+            <div className="lg:col-span-6">
+              <span className="inline-block rounded-full border border-brand-gold/75 bg-brand-gold/5 px-4 py-1 text-[11px] font-semibold uppercase tracking-widest text-brand-gold">
+                CUSTOMIZED KEYCHAINS &amp; PROMOTIONAL PRODUCTS
+              </span>
 
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Button asChild size="lg" variant="default">
-                <Link href="/products">
-                  Explore Products
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              </Button>
-              <Button asChild size="lg" variant="outlineGold">
-                <Link href="/products?type=customized">
-                  <Sparkles className="h-4 w-4" />
-                  Customize Your Keychain
-                </Link>
-              </Button>
-              <Button asChild size="lg" variant="dark" className="border border-neutral-700">
-                <Link href="/track-order">
-                  <Truck className="h-4 w-4 text-brand-gold" />
-                  Track Your Order
-                </Link>
-              </Button>
+              <h1 className="mt-5 text-4xl font-extrabold leading-[1.1] tracking-tight text-white sm:text-5xl xl:text-[54px]">
+                All Your Branding Needs,{" "}
+                <span className="relative inline-block text-brand-gold">
+                  in One Place.
+                  <span
+                    aria-hidden="true"
+                    className="mt-1 block h-1 w-full rounded-full bg-gradient-to-r from-brand-gold via-amber-400 to-transparent"
+                  />
+                </span>
+              </h1>
+
+              <p className="mt-5 max-w-xl text-base leading-relaxed text-neutral-300">
+                Custom keychains, lanyards, magnetic badges, mobile stands, custom t-shirts and more — all with premium printing and finishing for your business, brand or organization.
+              </p>
+
+              <div className="mt-7 flex flex-wrap gap-3">
+                <Button asChild size="lg" variant="default">
+                  <Link href="/products">
+                    Explore Products
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </Button>
+                <Button asChild size="lg" variant="outlineGold">
+                  <Link href="/products?type=customized">
+                    <Sparkles className="h-4 w-4" />
+                    Customize Now
+                  </Link>
+                </Button>
+                <Button asChild size="lg" variant="dark" className="border border-neutral-700">
+                  <Link href="/track-order">
+                    <Truck className="h-4 w-4 text-brand-gold" />
+                    Track Your Order
+                  </Link>
+                </Button>
+              </div>
             </div>
 
-            <div className="mt-10 grid grid-cols-3 gap-4 border-t border-neutral-800 pt-6 text-sm">
-              <div>
-                <p className="font-bold text-brand-gold">Custom Die-Cut</p>
-                <p className="text-xs text-neutral-400">Any business shape &amp; logo</p>
-              </div>
-              <div>
-                <p className="font-bold text-brand-gold">No Login to Browse</p>
-                <p className="text-xs text-neutral-400">Sign in only at checkout</p>
-              </div>
-              <div>
-                <p className="font-bold text-brand-gold">Live Order Tracking</p>
-                <p className="text-xs text-neutral-400">OTP verified + WhatsApp alerts</p>
+            <div className="flex justify-center lg:col-span-6 lg:justify-end">
+              <div className="relative w-full max-w-[582px] overflow-hidden rounded-2xl bg-[#0a0a0c]">
+                <img
+                  src="/images/home-hero-showcase.jpg"
+                  alt="Custom Acrylic Keychains, Corporate Lanyards, Magnetic Badges, Mobile Stands, and Customised Polo T-Shirts"
+                  className="block h-auto w-full object-contain"
+                />
+                {/* Soft perimeter vignette so edges blend cleanly into the obsidian background */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 shadow-[inset_0_0_28px_14px_#0a0a0c]"
+                />
               </div>
             </div>
           </div>
 
-          <div className="lg:col-span-5">
-            <div className="relative overflow-hidden rounded-2xl border border-brand-gold/50 bg-brand-dark-grey shadow-2xl">
-              <img
-                src="/images/keychains-hero.jpg"
-                alt="Global Creations Custom Black and Gold Keychains"
-                className="aspect-[4/3] w-full object-cover"
-              />
-              <div className="border-t border-neutral-800 bg-brand-black/95 p-4">
-                <p className="text-xs font-bold uppercase tracking-wider text-brand-gold">
-                  In-House UV Printing &amp; Laser Fabrication
-                </p>
-                <p className="mt-1 text-xs text-neutral-300">
-                  Acrylic, Metal, Soft PVC &amp; Sublimation Lanyard Keychains
-                </p>
+          <div className="mt-8 grid grid-cols-2 gap-4 border-t border-brand-gold/25 pt-6 sm:grid-cols-4">
+            <div className="flex items-center gap-3">
+              <Tag className="h-5 w-5 shrink-0 text-brand-gold" />
+              <div className="text-xs leading-snug">
+                <p className="font-semibold text-white">Custom Die-Cut</p>
+                <p className="text-neutral-400">Keychains</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <Layers className="h-5 w-5 shrink-0 text-brand-gold" />
+              <div className="text-xs leading-snug">
+                <p className="font-semibold text-white">Premium</p>
+                <p className="text-neutral-400">Printing &amp; Finishing</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <Zap className="h-5 w-5 shrink-0 text-brand-gold" />
+              <div className="text-xs leading-snug">
+                <p className="font-semibold text-white">Bulk &amp; Corporate</p>
+                <p className="text-neutral-400">Orders</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <Truck className="h-5 w-5 shrink-0 text-brand-gold" />
+              <div className="text-xs leading-snug">
+                <p className="font-semibold text-white">PAN India</p>
+                <p className="text-neutral-400">Delivery</p>
               </div>
             </div>
           </div>
@@ -123,25 +153,29 @@ export default async function HomePage() {
             </Button>
           </div>
 
-          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="mt-8 grid items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-5">
             {categories.map((cat) => (
               <Link
                 key={cat.id}
                 href={`/products?category=${cat.slug}`}
-                className="group overflow-hidden rounded-xl border border-neutral-200 bg-white transition hover:border-brand-gold hover:shadow-md"
+                className="group flex h-full flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm transition hover:border-brand-gold hover:shadow-md"
               >
-                <div className="aspect-[4/3] overflow-hidden bg-neutral-100">
+                <div className="aspect-[4/3] w-full overflow-hidden border-b border-neutral-100 bg-white p-2.5">
                   <img
-                    src={cat.image_url || "/images/keychains-hero.jpg"}
+                    src={cat.image_url || `/images/categories/${cat.slug}.jpg`}
                     alt={cat.name}
-                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                    className="h-full w-full object-contain object-center transition duration-300 group-hover:scale-105"
                   />
                 </div>
-                <div className="p-4">
-                  <h3 className="text-sm font-bold text-brand-black group-hover:text-brand-gold-hover">
-                    {cat.name}
-                  </h3>
-                  <p className="mt-1 line-clamp-2 text-xs text-neutral-600">{cat.description}</p>
+                <div className="flex flex-1 flex-col justify-between p-4">
+                  <div>
+                    <h3 className="text-sm font-bold leading-snug text-brand-black group-hover:text-brand-gold-hover">
+                      {cat.name}
+                    </h3>
+                    <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-neutral-600">
+                      {cat.description}
+                    </p>
+                  </div>
                 </div>
               </Link>
             ))}
@@ -261,7 +295,7 @@ export default async function HomePage() {
               {
                 icon: ShieldCheck,
                 title: "Transparent Tracking",
-                desc: "Every order gets a unique ID (GC-2026-xxxxx), OTP-verified tracking, and ready-product photos.",
+                desc: "Every order gets a unique ID (GC-2026-xxxxx), instant order tracking, and ready-product photos.",
               },
               {
                 icon: Award,
@@ -365,7 +399,7 @@ export default async function HomePage() {
             </Button>
             <Button asChild variant="outlineGold">
               <a
-                href={`https://wa.me/${settings.whatsapp_number.replace(/\D/g, "")}`}
+                href={`https://wa.me/${normalizeWhatsAppDigits(settings.whatsapp_number)}`}
                 target="_blank"
                 rel="noopener noreferrer"
               >

@@ -4,6 +4,7 @@ import { StorefrontShell } from "@/components/storefront/StorefrontShell";
 import { getStoreSettings } from "@/services/catalog.service";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { normalizeWhatsAppDigits } from "@/lib/whatsapp/order-link";
 
 export const dynamic = "force-dynamic";
 
@@ -53,7 +54,7 @@ export default async function ContactPage() {
             </div>
             <Button asChild>
               <a
-                href={`https://wa.me/${settings.whatsapp_number.replace(/\D/g, "")}`}
+                href={`https://wa.me/${normalizeWhatsAppDigits(settings.whatsapp_number)}`}
                 target="_blank"
                 rel="noopener noreferrer"
               >

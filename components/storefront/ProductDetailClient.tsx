@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, FileText, ShoppingCart, Sparkles, Upload, X } from "lucide-react";
+import { CheckCircle2, FileText, MessageCircle, ShoppingCart, Sparkles, Upload, X } from "lucide-react";
 import type { CustomizationInput, Product } from "@/types/database";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,8 +11,17 @@ import { Card } from "@/components/ui/card";
 import { useCart } from "@/hooks/use-cart";
 import { formatCurrency } from "@/lib/utils";
 import { CUSTOMER_DESIGN_MIME_TYPES, validateUploadFile } from "@/lib/security/file-validation";
+import { buildWhatsAppOrderMessage, buildWhatsAppRedirectUrl } from "@/lib/whatsapp/order-link";
 
-export function ProductDetailClient({ product }: { product: Product }) {
+export function ProductDetailClient({
+  product,
+  whatsappNumber,
+  businessName: storeBusinessName,
+}: {
+  product: Product;
+  whatsappNumber?: string;
+  businessName?: string;
+}) {
   const router = useRouter();
   const { addItem } = useCart();
 
@@ -33,6 +42,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
   const [activeImage, setActiveImage] = useState(images[0].storage_path);
   const [quantity, setQuantity] = useState(product.min_quantity);
   const [addedBanner, setAddedBanner] = useState(false);
+  const [whatsappRedirectUrl, setWhatsappRedirectUrl] = useState<string | null>(null);
 
   // Customization states
   const [businessName, setBusinessName] = useState("");
@@ -131,12 +141,29 @@ export function ProductDetailClient({ product }: { product: Product }) {
     }
   };
 
-  const handleAddToCart = (goToCart = false) => {
+  const buildConfiguredCustomization = (): CustomizationInput | undefined => {
+    if (product.product_type !== "customized") return undefined;
+    return {
+      businessName,
+      contactNumber,
+      location,
+      shape,
+      selectedColors,
+      designInstructions,
+      frontSideRequirements,
+      backSideRequirements,
+      additionalInstructions,
+      uploadedFiles,
+    };
+  };
+
+  const handleAddToCart = () => {
     if (product.product_type === "customized" && (!businessName.trim() || !contactNumber.trim())) {
       setUploadError("Please enter Business Name and Contact Number for customized orders.");
       return;
     }
 
+    const safeQty = Math.max(product.min_quantity, Math.min(product.max_quantity, quantity));
     setUploadError(null);
     addItem({
       productId: product.id,
@@ -148,29 +175,39 @@ export function ProductDetailClient({ product }: { product: Product }) {
       requiresQuotation: product.requires_quotation,
       minQuantity: product.min_quantity,
       maxQuantity: product.max_quantity,
-      quantity: Math.max(product.min_quantity, Math.min(product.max_quantity, quantity)),
+      quantity: safeQty,
       imageUrl: images[0].storage_path,
-      customization:
-        product.product_type === "customized"
-          ? {
-              businessName,
-              contactNumber,
-              location,
-              shape,
-              selectedColors,
-              designInstructions,
-              frontSideRequirements,
-              backSideRequirements,
-              additionalInstructions,
-              uploadedFiles,
-            }
-          : undefined,
+      customization: buildConfiguredCustomization(),
     });
 
     setAddedBanner(true);
-    if (goToCart) {
-      router.push("/cart");
+  };
+
+  const handleOrderViaWhatsApp = () => {
+    if (product.product_type === "customized" && (!businessName.trim() || !contactNumber.trim())) {
+      setUploadError("Please enter Business Name and Contact Number before confirming on WhatsApp.");
+      return;
     }
+
+    const safeQty = Math.max(product.min_quantity, Math.min(product.max_quantity, quantity));
+    setUploadError(null);
+
+    const msg = buildWhatsAppOrderMessage({
+      businessName: storeBusinessName,
+      items: [
+        {
+          productName: product.name,
+          sku: product.sku,
+          productType: product.product_type,
+          quantity: safeQty,
+          unitPrice: Number(product.base_price),
+          customization: buildConfiguredCustomization(),
+        },
+      ],
+    });
+    const waUrl = buildWhatsAppRedirectUrl(whatsappNumber, msg);
+    setWhatsappRedirectUrl(waUrl);
+    window.location.assign(waUrl);
   };
 
   return (
@@ -501,27 +538,47 @@ export function ProductDetailClient({ product }: { product: Product }) {
             </div>
           )}
 
+          {whatsappRedirectUrl && (
+            <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+              <p className="font-semibold">
+                Redirecting to WhatsApp for payment &amp; order confirmation...
+              </p>
+              <p className="mt-1">
+                Once payment is confirmed on WhatsApp, our admin will enter your order and send your Order ID (GC-YYYY-NNNNN) for tracking.{" "}
+                <a
+                  href={whatsappRedirectUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-bold underline"
+                >
+                  Open WhatsApp
+                </a>
+              </p>
+            </div>
+          )}
+
           <div className="mt-6 flex flex-wrap gap-3">
             <Button
               type="button"
               size="lg"
               variant="default"
               disabled={!inStock || uploading}
-              onClick={() => handleAddToCart(false)}
+              onClick={handleOrderViaWhatsApp}
               className="flex-1"
             >
-              <ShoppingCart className="h-4 w-4" />
-              Add to Cart
+              <MessageCircle className="h-4 w-4" />
+              Confirm &amp; Pay on WhatsApp
             </Button>
             <Button
               type="button"
               size="lg"
-              variant="dark"
+              variant="outline"
               disabled={!inStock || uploading}
-              onClick={() => handleAddToCart(true)}
+              onClick={handleAddToCart}
               className="flex-1"
             >
-              Buy Now / Checkout
+              <ShoppingCart className="h-4 w-4" />
+              Add to Cart
             </Button>
           </div>
         </div>

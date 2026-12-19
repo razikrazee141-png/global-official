@@ -1,13 +1,14 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { FileText, Search, Upload } from "lucide-react";
+import { FileText, MessageCircle, Search, Upload } from "lucide-react";
 import { RealtimeSync } from "@/components/realtime/RealtimeSync";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { formatCurrency, formatStatusLabel } from "@/lib/utils";
+import { buildAdminOrderIdWhatsAppUrl } from "@/lib/whatsapp/order-link";
 import type { FulfillmentStatus, OrderRecord, OrderStatus } from "@/types/database";
 
 const ORDER_STATUSES: OrderStatus[] = [
@@ -245,11 +246,33 @@ export function AdminOrdersClient({ initialOrders }: { initialOrders: OrderRecor
                     {selected.customer_name} • {selected.customer_phone}
                   </p>
                 </div>
-                <Button asChild size="sm" variant="outline">
-                  <a href={`/api/invoices/${selected.id}`} target="_blank" rel="noopener noreferrer">
-                    <FileText className="h-3.5 w-3.5" /> Invoice PDF
-                  </a>
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button asChild size="sm" variant="default">
+                    <a
+                      href={buildAdminOrderIdWhatsAppUrl({
+                        customerPhone: selected.customer_phone,
+                        customerName: selected.customer_name,
+                        orderNumber: selected.order_number,
+                        totalAmount: Number(selected.total_amount),
+                        advancePaid: Number(selected.advance_paid),
+                        balanceDue: Number(selected.balance_due),
+                        trackingUrl:
+                          typeof window !== "undefined"
+                            ? `${window.location.origin}/track-order`
+                            : "/track-order",
+                      })}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" /> Share ID on WhatsApp
+                    </a>
+                  </Button>
+                  <Button asChild size="sm" variant="outline">
+                    <a href={`/api/invoices/${selected.id}`} target="_blank" rel="noopener noreferrer">
+                      <FileText className="h-3.5 w-3.5" /> Invoice PDF
+                    </a>
+                  </Button>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3 rounded-lg bg-brand-light-grey p-3 text-xs">

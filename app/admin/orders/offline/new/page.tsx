@@ -1,14 +1,18 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, Trash2 } from "lucide-react";
+import { Check, Copy, MessageCircle, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { formatCurrency } from "@/lib/utils";
+import { buildAdminOrderIdWhatsAppUrl } from "@/lib/whatsapp/order-link";
+import type { Product } from "@/types/database";
 
 interface OfflineItemRow {
+  productId?: string;
+  sku?: string;
   productName: string;
   productType: "ready_made" | "customized";
   quantity: number;
@@ -44,9 +48,27 @@ export default function NewOfflineOrderPage() {
   const [estimatedCompletionDate, setEstimatedCompletionDate] = useState("");
   const [internalNotes, setInternalNotes] = useState("");
 
+  const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [createdOrderNumber, setCreatedOrderNumber] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState(false);
+  const [createdOrder, setCreatedOrder] = useState<{
+    orderNumber: string;
+    customerName: string;
+    customerPhone: string;
+    totalAmount: number;
+    advancePaid: number;
+    balanceDue: number;
+  } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/admin/products")
+      .then((r) => (r.ok ? r.json() : { products: [] }))
+      .then((d: { products?: Product[] }) => {
+        if (d.products) setCatalogProducts(d.products.filter((p) => !p.is_archived));
+      })
+      .catch(() => {});
+  }, []);
 
   const subtotal = items.reduce((s, i) => s + i.quantity * i.unitPrice, 0);
   const totalAmount = Math.max(0, subtotal - discountAmount + deliveryCharge + taxAmount);
@@ -81,6 +103,8 @@ export default function NewOfflineOrderPage() {
           customerEmail,
           shippingAddress: { address_line: addressLine, city },
           items: items.map((i) => ({
+            productId: i.productId || null,
+            sku: i.sku || undefined,
             productName: i.productName,
             productType: i.productType,
             quantity: i.quantity,
@@ -101,14 +125,28 @@ export default function NewOfflineOrderPage() {
         }),
       });
       const data = (await res.json()) as {
-        order?: { order_number: string };
+        order?: {
+          order_number: string;
+          customer_name: string;
+          customer_phone: string;
+          total_amount: number;
+          advance_paid: number;
+          balance_due: number;
+        };
         error?: string;
       };
       if (!res.ok || !data.order) {
-        setError(data.error || "Failed to create offline order.");
+        setError(data.error || "Failed to create order.");
         return;
       }
-      setCreatedOrderNumber(data.order.order_number);
+      setCreatedOrder({
+        orderNumber: data.order.order_number,
+        customerName: data.order.customer_name,
+        customerPhone: data.order.customer_phone,
+        totalAmount: Number(data.order.total_amount),
+        advancePaid: Number(data.order.advance_paid),
+        balanceDue: Number(data.order.balance_due),
+      });
     } finally {
       setSubmitting(false);
     }
@@ -122,24 +160,65 @@ export default function NewOfflineOrderPage() {
             <Link href="/admin/orders" className="text-xs font-semibold text-brand-gold-hover hover:underline">
               ← Back to Admin Orders
             </Link>
-            <h1 className="mt-1 text-2xl font-bold text-brand-black">Create Offline Order</h1>
+            <h1 className="mt-1 text-2xl font-bold text-brand-black">Create Order &amp; Generate Order ID</h1>
             <p className="text-sm text-neutral-600">
-              Walk-in, phone, or WhatsApp orders share the same unique GC-YYYY-NNNNN sequence.
+              Enter WhatsApp, phone, or walk-in customer order details after payment confirmation to generate a unified GC-YYYY-NNNNN Order ID.
             </p>
           </div>
         </div>
 
-        {createdOrderNumber ? (
+        {createdOrder ? (
           <Card className="border-brand-gold p-8 text-center">
             <p className="text-xs font-bold uppercase tracking-wider text-brand-gold-hover">
-              Offline Order Created
+              Order Confirmed &amp; ID Generated
             </p>
-            <p className="mt-2 font-mono text-3xl font-bold text-brand-black">{createdOrderNumber}</p>
-            <div className="mt-6 flex justify-center gap-3">
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-3">
+              <p className="font-mono text-3xl font-bold text-brand-black">
+                {createdOrder.orderNumber}
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  navigator.clipboard.writeText(createdOrder.orderNumber).catch(() => {});
+                  setCopiedId(true);
+                  setTimeout(() => setCopiedId(false), 2000);
+                }}
+              >
+                {copiedId ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedId ? "Copied" : "Copy ID"}
+              </Button>
+            </div>
+            <p className="mt-2 text-sm text-neutral-600">
+              Share this Order ID with <strong>{createdOrder.customerName}</strong> ({createdOrder.customerPhone}) so they can track progress at <code>/track-order</code>.
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
               <Button asChild>
+                <a
+                  href={buildAdminOrderIdWhatsAppUrl({
+                    customerPhone: createdOrder.customerPhone,
+                    customerName: createdOrder.customerName,
+                    orderNumber: createdOrder.orderNumber,
+                    totalAmount: createdOrder.totalAmount,
+                    advancePaid: createdOrder.advancePaid,
+                    balanceDue: createdOrder.balanceDue,
+                    trackingUrl:
+                      typeof window !== "undefined"
+                        ? `${window.location.origin}/track-order`
+                        : "/track-order",
+                  })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  Send Order ID on WhatsApp
+                </a>
+              </Button>
+              <Button asChild variant="outline">
                 <Link href="/admin/orders">View in Order Queue</Link>
               </Button>
-              <Button type="button" variant="outline" onClick={() => setCreatedOrderNumber(null)}>
+              <Button type="button" variant="outline" onClick={() => setCreatedOrder(null)}>
                 Create Another
               </Button>
             </div>
@@ -186,6 +265,37 @@ export default function NewOfflineOrderPage() {
               <div className="mt-4 space-y-4">
                 {items.map((item, idx) => (
                   <div key={idx} className="grid gap-3 rounded-lg border border-neutral-200 p-4 sm:grid-cols-12">
+                    {catalogProducts.length > 0 && (
+                      <div className="sm:col-span-12">
+                        <Label className="text-xs text-neutral-500">Quick-Fill from Catalog (Optional)</Label>
+                        <select
+                          value={item.productId || ""}
+                          onChange={(e) => {
+                            const prod = catalogProducts.find((p) => p.id === e.target.value);
+                            if (!prod) return;
+                            const copy = [...items];
+                            copy[idx] = {
+                              ...copy[idx],
+                              productId: prod.id,
+                              sku: prod.sku,
+                              productName: prod.name,
+                              productType: prod.product_type,
+                              unitPrice: Number(prod.base_price),
+                              quantity: Math.max(copy[idx].quantity, prod.min_quantity),
+                            };
+                            setItems(copy);
+                          }}
+                          className="mt-1 h-9 w-full rounded-md border border-neutral-300 bg-brand-light-grey px-3 text-xs"
+                        >
+                          <option value="">-- Select catalog product or type custom below --</option>
+                          {catalogProducts.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name} ({p.sku}) — {formatCurrency(Number(p.base_price))}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                     <div className="sm:col-span-4">
                       <Label>Product Name *</Label>
                       <Input
@@ -339,7 +449,7 @@ export default function NewOfflineOrderPage() {
                   <p className="text-xl font-bold">{formatCurrency(balanceDue)}</p>
                 </div>
                 <Button type="submit" disabled={submitting} size="lg">
-                  {submitting ? "Creating..." : "Create Offline Order"}
+                  {submitting ? "Generating Order ID..." : "Create Order & Generate ID"}
                 </Button>
               </div>
               {error && (

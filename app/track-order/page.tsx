@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { CheckCircle2, Lock, PackageCheck, Search, ShieldCheck } from "lucide-react";
+import { CheckCircle2, PackageCheck, Search } from "lucide-react";
 import { Navbar } from "@/components/storefront/Navbar";
 import { Footer } from "@/components/storefront/Footer";
 import { Button } from "@/components/ui/button";
@@ -51,60 +51,28 @@ interface TrackedOrderResponse {
 export default function TrackOrderPage() {
   const [orderNumber, setOrderNumber] = useState("");
   const [phone, setPhone] = useState("");
-  const [otp, setOtp] = useState("");
-  const [challengeToken, setChallengeToken] = useState<string | null>(null);
-  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tracked, setTracked] = useState<TrackedOrderResponse | null>(null);
 
-  const handleRequestOtp = async (e: React.FormEvent) => {
+  const handleTrackOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setLoading(true);
     try {
-      const res = await fetch("/api/track-order/request-otp", {
+      const res = await fetch("/api/track-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orderNumber, phone }),
       });
-      const data = (await res.json()) as {
-        challengeToken?: string;
-        devOtpPreview?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.challengeToken) {
-        setError(data.error || "Unable to verify order and mobile number.");
-        return;
-      }
-      setChallengeToken(data.challengeToken);
-      setDevOtpHint(data.devOtpPreview || null);
-    } catch {
-      setError("Network error requesting OTP.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!challengeToken) return;
-    setError(null);
-    setLoading(true);
-    try {
-      const res = await fetch("/api/track-order/verify-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderNumber, phone, otp, challengeToken }),
-      });
       const data = (await res.json()) as TrackedOrderResponse & { error?: string };
       if (!res.ok || !data.order) {
-        setError(data.error || "Invalid or expired OTP.");
+        setError(data.error || "No matching order found for that Order ID and mobile number.");
         return;
       }
       setTracked(data);
     } catch {
-      setError("Network error verifying OTP.");
+      setError("Network error looking up order.");
     } finally {
       setLoading(false);
     }
@@ -117,11 +85,11 @@ export default function TrackOrderPage() {
         <section className="bg-brand-black py-12 text-white">
           <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
             <p className="text-xs font-bold uppercase tracking-widest text-brand-gold">
-              OTP-Protected Order Lookup
+              Live Order Lookup
             </p>
             <h1 className="mt-2 text-3xl font-bold sm:text-4xl">Track Your Order</h1>
             <p className="mt-2 text-sm text-neutral-300">
-              Works for both online website orders and offline orders using your unique Order ID (e.g., GC-2026-00001) and registered mobile number.
+              Track both online website orders and offline orders instantly using your unique Order ID (e.g., GC-2026-00001) and registered mobile number.
             </p>
           </div>
         </section>
@@ -129,96 +97,45 @@ export default function TrackOrderPage() {
         <section className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
           {!tracked ? (
             <Card className="mx-auto max-w-lg p-7">
-              {!challengeToken ? (
-                <form onSubmit={handleRequestOtp} className="space-y-4">
-                  <div className="flex items-center gap-2">
-                    <Search className="h-5 w-5 text-brand-gold-hover" />
-                    <h2 className="text-lg font-bold">Verify Order &amp; Mobile Number</h2>
-                  </div>
-                  <div>
-                    <Label htmlFor="oid">Unique Order ID *</Label>
-                    <Input
-                      id="oid"
-                      required
-                      value={orderNumber}
-                      onChange={(e) => setOrderNumber(e.target.value.toUpperCase())}
-                      placeholder="GC-2026-00001"
-                      className="mt-1 font-mono"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="mob">Registered Mobile Number *</Label>
-                    <Input
-                      id="mob"
-                      required
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+91 98765 43210"
-                      className="mt-1"
-                    />
-                  </div>
+              <form onSubmit={handleTrackOrder} className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <Search className="h-5 w-5 text-brand-gold-hover" />
+                  <h2 className="text-lg font-bold">Enter Order &amp; Mobile Details</h2>
+                </div>
+                <div>
+                  <Label htmlFor="oid">Unique Order ID *</Label>
+                  <Input
+                    id="oid"
+                    required
+                    value={orderNumber}
+                    onChange={(e) => setOrderNumber(e.target.value.toUpperCase())}
+                    placeholder="GC-2026-00001"
+                    className="mt-1 font-mono"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="mob">Registered Mobile Number *</Label>
+                  <Input
+                    id="mob"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+91 98765 43210"
+                    className="mt-1"
+                  />
+                </div>
 
-                  {error && (
-                    <p className="rounded-md bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
-                      {error}
-                    </p>
-                  )}
-
-                  <Button type="submit" disabled={loading} className="w-full" size="lg">
-                    <Lock className="h-4 w-4" />
-                    {loading ? "Sending OTP..." : "Send Verification OTP"}
-                  </Button>
-                </form>
-              ) : (
-                <form onSubmit={handleVerifyOtp} className="space-y-4">
-                  <div className="flex items-center gap-2">
-                    <ShieldCheck className="h-5 w-5 text-brand-gold-hover" />
-                    <h2 className="text-lg font-bold">Enter 6-Digit OTP</h2>
-                  </div>
-                  <p className="text-xs text-neutral-600">
-                    Verification OTP requested for <strong>{orderNumber}</strong> ({phone}).
+                {error && (
+                  <p className="rounded-md bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                    {error}
                   </p>
-                  {devOtpHint && (
-                    <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                      WhatsApp OTP delivery awaits Meta API credentials. Verification preview code:{" "}
-                      <strong className="font-mono">{devOtpHint}</strong>
-                    </div>
-                  )}
-                  <div>
-                    <Label htmlFor="otp">6-Digit OTP *</Label>
-                    <Input
-                      id="otp"
-                      required
-                      maxLength={6}
-                      value={otp}
-                      onChange={(e) => setOtp(e.target.value)}
-                      placeholder="123456"
-                      className="mt-1 font-mono text-lg tracking-widest"
-                    />
-                  </div>
-                  {error && (
-                    <p className="rounded-md bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
-                      {error}
-                    </p>
-                  )}
-                  <div className="flex gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => {
-                        setChallengeToken(null);
-                        setOtp("");
-                        setError(null);
-                      }}
-                    >
-                      Back
-                    </Button>
-                    <Button type="submit" disabled={loading} className="flex-1">
-                      {loading ? "Verifying..." : "Verify & View Order"}
-                    </Button>
-                  </div>
-                </form>
-              )}
+                )}
+
+                <Button type="submit" disabled={loading} className="w-full" size="lg">
+                  <Search className="h-4 w-4" />
+                  {loading ? "Checking Order..." : "Track Order"}
+                </Button>
+              </form>
             </Card>
           ) : (
             <div className="space-y-6">
@@ -226,7 +143,7 @@ export default function TrackOrderPage() {
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wider text-brand-gold-hover">
-                      Verified Order
+                      Order Status
                     </p>
                     <h2 className="font-mono text-2xl font-bold text-brand-black">
                       {tracked.order.order_number}
@@ -247,6 +164,17 @@ export default function TrackOrderPage() {
                     <Badge variant={tracked.order.payment_status === "paid" ? "success" : "warning"}>
                       {formatStatusLabel(tracked.order.payment_status)}
                     </Badge>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setTracked(null);
+                        setError(null);
+                      }}
+                    >
+                      Track Another Order
+                    </Button>
                   </div>
                 </div>
               </Card>

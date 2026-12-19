@@ -1,9 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Minus, Plus, ShoppingBag, Sparkles, Trash2 } from "lucide-react";
+import { ArrowRight, MessageCircle, Minus, Plus, ShoppingBag, Sparkles, Trash2 } from "lucide-react";
 import { Navbar } from "@/components/storefront/Navbar";
 import { Footer } from "@/components/storefront/Footer";
 import { Button } from "@/components/ui/button";
@@ -11,23 +11,41 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useCart } from "@/hooks/use-cart";
 import { formatCurrency } from "@/lib/utils";
-import { createBrowserSupabaseClient } from "@/lib/supabase/client";
+import { buildWhatsAppOrderMessage, buildWhatsAppRedirectUrl } from "@/lib/whatsapp/order-link";
 
 export default function CartPage() {
   const router = useRouter();
   const { items, estimatedSubtotal, updateQuantity, removeItem, hydrated } = useCart();
+  const [storeConfig, setStoreConfig] = useState<{ whatsapp_number?: string; business_name?: string }>({});
+  const [whatsappUrl, setWhatsappUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/store-settings")
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((d: { whatsapp_number?: string; business_name?: string }) => setStoreConfig(d))
+      .catch(() => {});
+  }, []);
 
   const hasQuotationItem = items.some((i) => i.requiresQuotation);
 
-  const handleProceedCheckout = async () => {
-    const supabase = createBrowserSupabaseClient();
-    if (supabase) {
-      const { data } = await supabase.auth.getUser();
-      if (!data.user) {
-        router.push("/login?next=/checkout");
-        return;
-      }
-    }
+  const handleConfirmViaWhatsApp = () => {
+    const msg = buildWhatsAppOrderMessage({
+      businessName: storeConfig.business_name,
+      items: items.map((i) => ({
+        productName: i.productName,
+        sku: i.sku,
+        productType: i.productType,
+        quantity: i.quantity,
+        unitPrice: i.unitPrice,
+        customization: i.customization,
+      })),
+    });
+    const url = buildWhatsAppRedirectUrl(storeConfig.whatsapp_number, msg);
+    setWhatsappUrl(url);
+    window.location.assign(url);
+  };
+
+  const handleProceedCheckout = () => {
     router.push("/checkout");
   };
 
@@ -177,13 +195,32 @@ export default function CartPage() {
                     </div>
                   )}
 
+                  {whatsappUrl && (
+                    <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+                      Redirecting to WhatsApp for payment &amp; confirmation.{" "}
+                      <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="font-bold underline">
+                        Open WhatsApp
+                      </a>
+                    </div>
+                  )}
+
                   <Button
                     type="button"
                     size="lg"
                     className="mt-6 w-full"
+                    onClick={handleConfirmViaWhatsApp}
+                  >
+                    <MessageCircle className="h-4 w-4" />
+                    Confirm &amp; Pay on WhatsApp
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="mt-2.5 w-full"
                     onClick={handleProceedCheckout}
                   >
-                    Proceed to Checkout
+                    Add Delivery Details &amp; Confirm
                     <ArrowRight className="h-4 w-4" />
                   </Button>
                 </Card>

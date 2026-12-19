@@ -2,9 +2,10 @@
 
 import React from "react";
 import { MessageCircle } from "lucide-react";
+import { normalizeWhatsAppDigits } from "@/lib/whatsapp/order-link";
 
-export function WhatsAppFloat({ phone = "919000000000" }: { phone?: string }) {
-  const digits = phone.replace(/\D/g, "") || "919000000000";
+export function WhatsAppFloat({ phone = "917204845333" }: { phone?: string }) {
+  const digits = normalizeWhatsAppDigits(phone);
   const href = `https://wa.me/${digits}?text=${encodeURIComponent(
     "Hello Global Creations, I would like to inquire about customized keychains."
   )}`;

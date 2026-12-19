@@ -7,6 +7,7 @@ import {
   Archive,
   CheckCircle2,
   Edit3,
+  FolderPlus,
   ImagePlus,
   Loader2,
   Package,
@@ -94,6 +95,7 @@ export function AdminProductsClient({
   permissions: ProductPermissions;
 }) {
   const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [categoryList, setCategoryList] = useState<Category[]>(categories);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState<"all" | "ready_made" | "customized">("all");
@@ -116,15 +118,27 @@ export function AdminProductsClient({
   const [permanentDeleteChecked, setPermanentDeleteChecked] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
+  // Category manager modal state
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [newCategoryDesc, setNewCategoryDesc] = useState("");
+  const [categoryBusy, setCategoryBusy] = useState(false);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+
   useEffect(() => {
     setProducts(initialProducts);
   }, [initialProducts]);
 
+  useEffect(() => {
+    setCategoryList(categories);
+  }, [categories]);
+
   const refreshProducts = useCallback(async () => {
     const res = await fetch("/api/admin/products");
     if (!res.ok) return;
-    const data = (await res.json()) as { products?: Product[] };
+    const data = (await res.json()) as { products?: Product[]; categories?: Category[] };
     if (data.products) setProducts(data.products);
+    if (data.categories) setCategoryList(data.categories);
   }, []);
 
   // Summary KPIs
@@ -171,7 +185,7 @@ export function AdminProductsClient({
     setEditingProduct(null);
     setForm({
       ...EMPTY_FORM,
-      category_id: categories[0]?.id || "",
+      category_id: categoryList[0]?.id || "",
     });
     setFormError(null);
     setFormOpen(true);
@@ -426,6 +440,62 @@ export function AdminProductsClient({
     }
   };
 
+  const handleCreateCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCategoryError(null);
+    if (!newCategoryName.trim()) {
+      setCategoryError("Enter a category name.");
+      return;
+    }
+    setCategoryBusy(true);
+    try {
+      const res = await fetch("/api/admin/categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: newCategoryName.trim(),
+          description: newCategoryDesc.trim() || null,
+        }),
+      });
+      const data = (await res.json()) as { category?: Category; error?: string };
+      if (!res.ok || !data.category) {
+        setCategoryError(data.error || "Failed to add category.");
+      } else {
+        const created = data.category;
+        setCategoryList((prev) => [...prev, created]);
+        setForm((prev) => ({ ...prev, category_id: created.id }));
+        setNewCategoryName("");
+        setNewCategoryDesc("");
+        setBanner({ type: "success", text: `Category "${created.name}" added.` });
+        await refreshProducts();
+      }
+    } finally {
+      setCategoryBusy(false);
+    }
+  };
+
+  const handleDeleteCategory = async (cat: Category) => {
+    setCategoryError(null);
+    setCategoryBusy(true);
+    try {
+      const res = await fetch(`/api/admin/categories?id=${encodeURIComponent(cat.id)}`, {
+        method: "DELETE",
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setCategoryError(data.error || "Failed to remove category.");
+      } else {
+        setCategoryList((prev) => prev.filter((c) => c.id !== cat.id));
+        if (categoryFilter === cat.id) setCategoryFilter("all");
+        if (form.category_id === cat.id) setForm((prev) => ({ ...prev, category_id: "" }));
+        setBanner({ type: "success", text: `Category "${cat.name}" removed.` });
+        await refreshProducts();
+      }
+    } finally {
+      setCategoryBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <RealtimeSync
@@ -443,14 +513,28 @@ export function AdminProductsClient({
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {!permissions.canManage ? (
             <Badge variant="neutral">Read-Only View ({permissions.roleName})</Badge>
           ) : (
-            <Button type="button" size="lg" onClick={openAddModal}>
-              <Plus className="h-4 w-4" />
-              Add New Product
-            </Button>
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                onClick={() => {
+                  setCategoryError(null);
+                  setCategoryModalOpen(true);
+                }}
+              >
+                <FolderPlus className="h-4 w-4" />
+                Manage Categories
+              </Button>
+              <Button type="button" size="lg" onClick={openAddModal}>
+                <Plus className="h-4 w-4" />
+                Add New Product
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -522,7 +606,7 @@ export function AdminProductsClient({
             className="h-10 w-full rounded-md border border-neutral-300 bg-white px-3 text-sm"
           >
             <option value="all">All Categories</option>
-            {categories.map((c) => (
+            {categoryList.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -869,7 +953,19 @@ export function AdminProductsClient({
                   />
                 </div>
                 <div>
-                  <Label htmlFor="p-cat">Product Category</Label>
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="p-cat">Product Category</Label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCategoryError(null);
+                        setCategoryModalOpen(true);
+                      }}
+                      className="text-xs font-semibold text-brand-gold-hover hover:underline"
+                    >
+                      + Add / Edit Categories
+                    </button>
+                  </div>
                   <select
                     id="p-cat"
                     value={form.category_id}
@@ -877,7 +973,7 @@ export function AdminProductsClient({
                     className="mt-1 h-10 w-full rounded-md border border-neutral-300 bg-white px-3 text-sm"
                   >
                     <option value="">Select Category</option>
-                    {categories.map((c) => (
+                    {categoryList.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
@@ -1238,6 +1334,91 @@ export function AdminProductsClient({
               >
                 {deleting ? "Processing..." : "Delete Product"}
               </Button>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* MANAGE CATEGORIES MODAL */}
+      {categoryModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <Card className="max-h-[90vh] w-full max-w-lg overflow-y-auto p-6">
+            <div className="flex items-center justify-between border-b border-neutral-200 pb-3">
+              <div>
+                <h2 className="text-lg font-bold text-brand-black">Manage Product Categories</h2>
+                <p className="text-xs text-neutral-500">
+                  Add new categories or remove unused ones from your catalog.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCategoryModalOpen(false)}
+                className="rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateCategory} className="mt-4 space-y-3 rounded-lg bg-brand-light-grey p-4">
+              <div>
+                <Label htmlFor="cat-new-name">New Category Name *</Label>
+                <Input
+                  id="cat-new-name"
+                  required
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  placeholder="e.g., Magnetic Badge"
+                  className="mt-1 bg-white"
+                />
+              </div>
+              <div>
+                <Label htmlFor="cat-new-desc">Description (Optional)</Label>
+                <Input
+                  id="cat-new-desc"
+                  value={newCategoryDesc}
+                  onChange={(e) => setNewCategoryDesc(e.target.value)}
+                  placeholder="Short description shown on storefront"
+                  className="mt-1 bg-white"
+                />
+              </div>
+              {categoryError && (
+                <p className="rounded-md bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                  {categoryError}
+                </p>
+              )}
+              <Button type="submit" size="sm" disabled={categoryBusy}>
+                {categoryBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                Add Category
+              </Button>
+            </form>
+
+            <div className="mt-5 space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-neutral-500">
+                Active Categories ({categoryList.length})
+              </p>
+              {categoryList.map((cat) => (
+                <div
+                  key={cat.id}
+                  className="flex items-center justify-between rounded-lg border border-neutral-200 px-3 py-2.5 text-sm"
+                >
+                  <div>
+                    <p className="font-semibold text-brand-black">{cat.name}</p>
+                    {cat.description && (
+                      <p className="text-xs text-neutral-500">{cat.description}</p>
+                    )}
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={categoryBusy}
+                    className="border-red-200 text-red-600 hover:bg-red-50"
+                    onClick={() => handleDeleteCategory(cat)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              ))}
             </div>
           </Card>
         </div>

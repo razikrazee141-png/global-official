@@ -199,3 +199,9 @@ export const trackOrderRequestOtpSchema = z.object({
 export const trackOrderVerifyOtpSchema = trackOrderRequestOtpSchema.extend({
   otp: z.string().trim().regex(/^\d{6}$/, "Enter 6-digit OTP"),
 });
+
+export const categoryUpsertSchema = z.object({
+  name: z.string().trim().min(2, "Category name is required").max(80),
+  slug: z.string().trim().max(100).optional(),
+  description: z.string().trim().max(300).nullable().optional(),
+});

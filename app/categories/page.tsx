@@ -28,19 +28,21 @@ export default async function CategoriesPage() {
         <div className="mx-auto grid max-w-7xl gap-6 px-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-3 lg:px-8">
           {categories.map((cat) => (
             <Link key={cat.id} href={`/products?category=${cat.slug}`} className="group">
-              <Card className="h-full overflow-hidden transition hover:border-brand-gold hover:shadow-md">
-                <div className="aspect-[16/10] bg-brand-light-grey">
+              <Card className="flex h-full flex-col overflow-hidden transition hover:border-brand-gold hover:shadow-md">
+                <div className="aspect-[4/3] w-full overflow-hidden border-b border-neutral-100 bg-white p-3">
                   <img
-                    src={cat.image_url || "/images/keychains-hero.jpg"}
+                    src={cat.image_url || `/images/categories/${cat.slug}.jpg`}
                     alt={cat.name}
-                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                    className="h-full w-full object-contain object-center transition duration-300 group-hover:scale-105"
                   />
                 </div>
-                <div className="p-6">
-                  <h2 className="text-lg font-bold text-brand-black group-hover:text-brand-gold-hover">
-                    {cat.name}
-                  </h2>
-                  <p className="mt-2 text-sm text-neutral-600">{cat.description}</p>
+                <div className="flex flex-1 flex-col justify-between p-6">
+                  <div>
+                    <h2 className="text-lg font-bold text-brand-black group-hover:text-brand-gold-hover">
+                      {cat.name}
+                    </h2>
+                    <p className="mt-2 text-sm text-neutral-600">{cat.description}</p>
+                  </div>
                   <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-black">
                     Browse Products <ArrowRight className="h-4 w-4 text-brand-gold-hover" />
                   </span>
