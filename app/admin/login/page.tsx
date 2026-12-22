@@ -49,7 +49,7 @@ function AdminLoginForm() {
         <img
           src="/images/logo.png"
           alt="Global Creations Logo"
-          className="mx-auto h-16 w-16 rounded-full bg-white object-contain shadow-md ring-2 ring-brand-gold"
+          className="mx-auto h-16 w-auto rounded-xl bg-white px-4 py-2 object-contain shadow-md ring-2 ring-brand-gold"
         />
         <h1 className="mt-4 text-2xl font-bold text-white">GC Admin Portal</h1>
         <p className="mt-1 text-xs text-neutral-400">

@@ -15,6 +15,7 @@ const createAdminSchema = z.object({
     "accounts_manager",
     "product_manager",
     "support_staff",
+    "order_status_staff",
   ]),
 });
 

@@ -6,6 +6,7 @@ export const ROLE_PERMISSION_MAP: Record<AdminRoleSlug, PermissionCode[]> = {
     "orders.read",
     "orders.create_offline",
     "orders.update",
+    "orders.status_only",
     "production.update",
     "production.media",
     "products.read",
@@ -48,6 +49,7 @@ export const ROLE_PERMISSION_MAP: Record<AdminRoleSlug, PermissionCode[]> = {
   ],
   product_manager: ["products.read", "products.manage"],
   support_staff: ["orders.read", "products.read", "whatsapp.send"],
+  order_status_staff: ["orders.read", "orders.status_only"],
 };
 
 export function roleHasPermission(role: AdminRoleSlug, permission: PermissionCode): boolean {

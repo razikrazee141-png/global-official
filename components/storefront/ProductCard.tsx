@@ -1,21 +1,21 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import { Eye, ShoppingCart, Sparkles } from "lucide-react";
+import { Check, ShoppingCart, Sparkles } from "lucide-react";
 import type { Product } from "@/types/database";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { formatCurrency } from "@/lib/utils";
 import { useCart } from "@/hooks/use-cart";
 
 export function ProductCard({ product }: { product: Product }) {
   const { addItem } = useCart();
+  const [added, setAdded] = useState(false);
+
   const primaryImage =
     product.product_images?.find((img) => img.is_primary)?.storage_path ||
     product.product_images?.[0]?.storage_path ||
-    "/images/keychains-hero.jpg";
+    "/images/categories/acrylic-keychains.jpg";
 
   const inStock = !product.track_inventory || product.stock_quantity >= product.min_quantity;
 
@@ -33,81 +33,82 @@ export function ProductCard({ product }: { product: Product }) {
       quantity: product.min_quantity,
       imageUrl: primaryImage,
     });
+    setAdded(true);
+    setTimeout(() => setAdded(false), 1800);
   };
 
   return (
-    <Card className="group flex flex-col overflow-hidden border-neutral-200 transition-all hover:border-brand-gold hover:shadow-md">
-      <div className="relative aspect-[4/3] w-full overflow-hidden bg-brand-light-grey">
+    <Card className="group flex h-full flex-col overflow-hidden rounded-xl border border-neutral-200 border-t-2 border-t-brand-red bg-white shadow-sm transition-all hover:-translate-y-0.5 hover:border-brand-red hover:shadow-md">
+      <Link
+        href={`/products/${product.slug}`}
+        className="relative block aspect-[4/3] w-full overflow-hidden border-b border-neutral-100 bg-neutral-50 p-3"
+      >
         <img
           src={primaryImage}
           alt={product.name}
-          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+          className="h-full w-full object-contain object-center transition-transform duration-300 group-hover:scale-105"
         />
-        <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
-          <Badge variant={product.product_type === "customized" ? "dark" : "default"}>
-            {product.product_type === "customized" ? (
-              <span className="inline-flex items-center gap-1">
-                <Sparkles className="h-3 w-3" /> Customized
-              </span>
-            ) : (
-              "Ready-Made"
-            )}
-          </Badge>
-          {!inStock && <Badge variant="danger">Out of Stock</Badge>}
-        </div>
-      </div>
+        <span
+          className={`absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+            product.product_type === "customized"
+              ? "bg-brand-red text-white"
+              : "bg-brand-black text-white"
+          }`}
+        >
+          {product.product_type === "customized" && <Sparkles className="h-2.5 w-2.5 text-white" />}
+          {product.product_type === "customized" ? "Custom" : "Ready"}
+        </span>
+        {!inStock && (
+          <span className="absolute right-2.5 top-2.5 rounded bg-brand-red px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+            Out of Stock
+          </span>
+        )}
+      </Link>
 
-      <div className="flex flex-1 flex-col p-5">
-        <p className="text-xs font-semibold uppercase tracking-wider text-brand-gold-hover">
-          {product.category?.name || "Promotional Keychains"}
-        </p>
-        <h3 className="mt-1 line-clamp-1 text-base font-bold text-brand-black">
-          {product.name}
-        </h3>
-        <p className="mt-1.5 line-clamp-2 flex-1 text-sm text-neutral-600">
-          {product.short_description}
+      <div className="flex flex-1 flex-col p-4">
+        <Link href={`/products/${product.slug}`}>
+          <h3 className="line-clamp-1 text-sm font-bold text-black transition-colors group-hover:text-brand-red">
+            {product.name}
+          </h3>
+        </Link>
+        <p className="mt-0.5 line-clamp-1 text-xs text-neutral-500">
+          {product.category?.name || product.short_description || "Custom Promotional Product"}
         </p>
 
-        <div className="mt-4 flex items-baseline justify-between border-t border-neutral-100 pt-3">
-          <div>
-            <span className="text-xs text-neutral-500">
-              {product.product_type === "customized" ? "Starting at" : "Unit Price"}
-            </span>
-            <p className="text-lg font-bold text-brand-black">
-              {formatCurrency(Number(product.base_price))}
-            </p>
-          </div>
-          <span className="text-xs font-medium text-neutral-500">
-            MOQ: {product.min_quantity} pcs
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <p className="text-base font-extrabold text-black">
+            {formatCurrency(Number(product.base_price))}
+          </p>
+          <span className="rounded border border-red-200 bg-red-50 px-2 py-0.5 text-[10px] font-bold uppercase text-brand-red">
+            MOQ {product.min_quantity} pcs
           </span>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <Button asChild variant="outline" size="sm">
-            <Link href={`/products/${product.slug}`}>
-              <Eye className="h-3.5 w-3.5" />
-              View Details
-            </Link>
-          </Button>
-          {product.product_type === "customized" ? (
-            <Button asChild variant="default" size="sm">
-              <Link href={`/products/${product.slug}#customize`}>
-                <Sparkles className="h-3.5 w-3.5" />
-                Customize
-              </Link>
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              variant="dark"
-              size="sm"
-              disabled={!inStock}
-              onClick={handleQuickAdd}
-            >
-              <ShoppingCart className="h-3.5 w-3.5 text-brand-gold" />
-              Add to Cart
-            </Button>
-          )}
+        <div className="mt-3.5 flex gap-2">
+          <Link
+            href={
+              product.product_type === "customized"
+                ? `/products/${product.slug}#customize`
+                : `/products/${product.slug}`
+            }
+            className="inline-flex h-9 flex-1 items-center justify-center rounded-md bg-brand-red px-3 text-xs font-bold uppercase tracking-wide text-white shadow-sm transition hover:bg-[#0D0D0D]"
+          >
+            Order Now
+          </Link>
+          <button
+            type="button"
+            disabled={!inStock}
+            onClick={handleQuickAdd}
+            aria-label="Add to Cart"
+            title="Add to Cart"
+            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border transition disabled:opacity-40 ${
+              added
+                ? "border-brand-black bg-brand-black text-white"
+                : "border-neutral-900 bg-white text-black hover:bg-[#0D0D0D] hover:text-white"
+            }`}
+          >
+            {added ? <Check className="h-4 w-4" /> : <ShoppingCart className="h-4 w-4" />}
+          </button>
         </div>
       </div>
     </Card>

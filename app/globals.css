@@ -8,19 +8,19 @@
     --foreground: 0 0% 6.3%;
     --card: 0 0% 100%;
     --card-foreground: 0 0% 6.3%;
-    --primary: 46 64% 52%;
-    --primary-foreground: 0 0% 6.3%;
+    --primary: 0 76% 50%;
+    --primary-foreground: 0 0% 100%;
     --secondary: 0 0% 96%;
-    --secondary-foreground: 0 0% 16%;
+    --secondary-foreground: 0 0% 10%;
     --muted: 0 0% 96%;
     --muted-foreground: 0 0% 42%;
-    --accent: 46 64% 94%;
+    --accent: 0 86% 97%;
     --accent-foreground: 0 0% 6.3%;
-    --destructive: 0 72% 51%;
+    --destructive: 0 72% 45%;
     --destructive-foreground: 0 0% 100%;
     --border: 0 0% 89%;
     --input: 0 0% 86%;
-    --ring: 46 64% 52%;
+    --ring: 0 76% 50%;
     --radius: 0.6rem;
   }
 

@@ -12,6 +12,12 @@ export async function GET(request: Request) {
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  if (auth.context.roleSlug === "order_status_staff") {
+    return NextResponse.json(
+      { error: "Access restricted to order status endpoint only." },
+      { status: 403 }
+    );
+  }
 
   const db = createServiceRoleClient();
   if (!db) {

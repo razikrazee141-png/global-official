@@ -106,6 +106,7 @@ export default function AdminRolesPage() {
                   <option value="accounts_manager">Accounts Manager</option>
                   <option value="product_manager">Product Manager</option>
                   <option value="support_staff">Support Staff</option>
+                  <option value="order_status_staff">Order Status Staff (Status Only)</option>
                 </select>
               </div>
               <Button type="submit" className="w-full">Create Admin Account</Button>

@@ -21,6 +21,12 @@ import {
 } from "@/services/orders.service";
 import { roleHasPermission } from "@/lib/auth/permissions";
 import {
+  deriveOrderStaffState,
+  getStaffStateDbPatch,
+  STAFF_ORDER_STATES,
+  toStaffOrderView,
+} from "@/lib/orders/staff-state";
+import {
   buildMetaWhatsAppTemplatePayload,
   dispatchWhatsAppNotification,
 } from "@/services/whatsapp.service";
@@ -682,5 +688,65 @@ describe("13. WhatsApp Order Redirect & Admin Order ID Sharing", () => {
     });
     assert.ok(adminShareWa.startsWith("https://wa.me/919876543210?text="));
     assert.ok(decodeURIComponent(adminShareWa).includes("GC-2026-00012"));
+  });
+});
+
+describe("12. Order Status Staff Restricted Role & 5-State Workflow", () => {
+  it("grants only orders.read and orders.status_only to order_status_staff", () => {
+    assert.equal(roleHasPermission("order_status_staff", "orders.read"), true);
+    assert.equal(roleHasPermission("order_status_staff", "orders.status_only"), true);
+    assert.equal(roleHasPermission("order_status_staff", "orders.update"), false);
+    assert.equal(roleHasPermission("order_status_staff", "orders.create_offline"), false);
+    assert.equal(roleHasPermission("order_status_staff", "payments.read"), false);
+    assert.equal(roleHasPermission("order_status_staff", "products.manage"), false);
+    assert.equal(roleHasPermission("order_status_staff", "reports.view"), false);
+    assert.equal(roleHasPermission("order_status_staff", "admins.manage"), false);
+    assert.equal(roleHasPermission("super_admin", "orders.status_only"), true);
+  });
+
+  it("round-trips all 5 staff order states deterministically and exposes minimal fields only", () => {
+    assert.equal(STAFF_ORDER_STATES.length, 5);
+    const states = [
+      "order_confirmed",
+      "printed",
+      "payment_pending",
+      "dispatched",
+      "delivered",
+    ] as const;
+
+    for (const s of states) {
+      const patch = getStaffStateDbPatch(s);
+      const derived = deriveOrderStaffState({
+        order_status: patch.order_status ?? "confirmed",
+        fulfillment_status: patch.fulfillment_status ?? "pending",
+        payment_status: patch.payment_status ?? "paid",
+      });
+      assert.equal(derived, s);
+    }
+
+    const view = toStaffOrderView({
+      id: "ord-1",
+      order_number: "GC-2026-00099",
+      order_status: "ready",
+      fulfillment_status: "packed",
+      payment_status: "paid",
+      updated_at: "2026-12-22T10:00:00Z",
+    });
+    assert.deepEqual(Object.keys(view).sort(), [
+      "id",
+      "order_number",
+      "staff_state",
+      "staff_state_label",
+      "updated_at",
+    ]);
+    assert.equal(view.staff_state, "printed");
+    assert.equal(view.staff_state_label, "Printed");
+
+    const m9 = fs.readFileSync(
+      path.join(process.cwd(), "supabase/migrations/0009_order_status_staff_role.sql"),
+      "utf8"
+    );
+    assert.ok(m9.includes("order_status_staff"));
+    assert.ok(m9.includes("orders.status_only"));
   });
 });

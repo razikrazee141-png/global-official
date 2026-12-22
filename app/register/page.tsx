@@ -83,7 +83,7 @@ function RegisterForm() {
         <img
           src="/images/logo.png"
           alt="Global Creations Logo"
-          className="mx-auto h-16 w-16 rounded-full bg-white object-contain shadow-sm ring-1 ring-brand-gold/50"
+          className="mx-auto h-16 w-auto object-contain"
         />
         <h1 className="mt-4 text-2xl font-bold text-brand-black">Create Account</h1>
         <p className="mt-1 text-sm text-neutral-500">

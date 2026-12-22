@@ -35,18 +35,27 @@ export type QuotationStatus =
   | "approved"
   | "rejected";
 
+export type OrderStaffState =
+  | "order_confirmed"
+  | "printed"
+  | "payment_pending"
+  | "dispatched"
+  | "delivered";
+
 export type AdminRoleSlug =
   | "super_admin"
   | "order_manager"
   | "production_manager"
   | "accounts_manager"
   | "product_manager"
-  | "support_staff";
+  | "support_staff"
+  | "order_status_staff";
 
 export type PermissionCode =
   | "orders.read"
   | "orders.create_offline"
   | "orders.update"
+  | "orders.status_only"
   | "production.update"
   | "production.media"
   | "products.read"

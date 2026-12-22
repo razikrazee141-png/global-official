@@ -1,10 +1,11 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
+  ClipboardCheck,
   CreditCard,
   FolderPlus,
   LayoutDashboard,
@@ -24,6 +25,7 @@ import type { AdminSessionContext } from "@/lib/auth/permissions";
 const NAV_ITEMS = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard },
   { href: "/admin/orders", label: "Orders", icon: ShoppingBag },
+  { href: "/admin/order-status", label: "Order Status View", icon: ClipboardCheck },
   { href: "/admin/orders/offline/new", label: "Offline Order", icon: FolderPlus },
   { href: "/admin/products", label: "Products", icon: Package },
   { href: "/admin/payments", label: "Payments", icon: CreditCard },
@@ -32,6 +34,10 @@ const NAV_ITEMS = [
   { href: "/admin/users", label: "Logged-In Users", icon: UserCheck },
   { href: "/admin/roles", label: "Admins & Roles", icon: Users },
   { href: "/admin/settings", label: "Settings", icon: Settings },
+];
+
+const STATUS_STAFF_NAV_ITEMS = [
+  { href: "/admin/order-status", label: "Order Status", icon: ClipboardCheck },
 ];
 
 export function AdminShell({
@@ -50,6 +56,14 @@ export function AdminShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const isStatusStaff = adminContext?.roleSlug === "order_status_staff";
+  const navItems = isStatusStaff ? STATUS_STAFF_NAV_ITEMS : NAV_ITEMS;
+
+  useEffect(() => {
+    if (isStatusStaff && pathname !== "/admin/order-status") {
+      router.replace("/admin/order-status");
+    }
+  }, [isStatusStaff, pathname, router]);
 
   const handleSignOut = async () => {
     const supabase = createBrowserSupabaseClient();
@@ -62,31 +76,35 @@ export function AdminShell({
     <div className="flex min-h-screen bg-brand-light-grey text-brand-black">
       {integrationStatus.supabaseAdmin && (
         <RealtimeSync
-          tables={[
-            "users",
-            "orders",
-            "order_items",
-            "payments",
-            "refunds",
-            "products",
-            "product_images",
-            "whatsapp_logs",
-            "store_settings",
-          ]}
+          tables={
+            isStatusStaff
+              ? ["orders"]
+              : [
+                  "users",
+                  "orders",
+                  "order_items",
+                  "payments",
+                  "refunds",
+                  "products",
+                  "product_images",
+                  "whatsapp_logs",
+                  "store_settings",
+                ]
+          }
           pollIntervalMs={20000}
         />
       )}
       {/* Sidebar */}
       <aside className="hidden w-64 flex-col bg-brand-black text-white lg:flex">
         <div className="border-b border-neutral-800 px-6 py-5">
-          <Link href="/admin" className="flex items-center gap-3">
+          <Link href={isStatusStaff ? "/admin/order-status" : "/admin"} className="flex items-center gap-3">
             <img
               src="/images/logo.png"
               alt="Global Creations Logo"
-              className="h-10 w-10 rounded-full bg-white object-contain ring-1 ring-brand-gold/60"
+              className="h-10 w-auto rounded-lg bg-white px-2 py-1 object-contain ring-1 ring-brand-gold/60"
             />
             <div>
-              <p className="text-sm font-bold tracking-wider">GC ADMIN</p>
+              <p className="text-xs font-bold tracking-wider">GC ADMIN</p>
               <p className="text-[11px] text-brand-gold">
                 {adminContext ? adminContext.roleName : "Setup Preview"}
               </p>
@@ -95,7 +113,7 @@ export function AdminShell({
         </div>
 
         <nav className="flex-1 space-y-1 px-3 py-4">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const active =
               item.href === "/admin"
                 ? pathname === "/admin"
@@ -107,7 +125,7 @@ export function AdminShell({
                 className={cn(
                   "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition",
                   active
-                    ? "bg-brand-gold font-semibold text-brand-black"
+                    ? "bg-brand-red font-semibold text-white"
                     : "text-neutral-300 hover:bg-brand-dark-grey hover:text-white"
                 )}
               >
@@ -120,23 +138,31 @@ export function AdminShell({
 
         {/* Honest Integration Readiness Box */}
         <div className="border-t border-neutral-800 p-4 text-xs">
-          <div className="flex items-center justify-between">
-            <p className="font-bold uppercase tracking-wider text-brand-gold">Integrations</p>
-            {integrationStatus.supabaseAdmin && (
-              <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Live Sync
-              </span>
+          {!isStatusStaff && (
+            <>
+              <div className="flex items-center justify-between">
+                <p className="font-bold uppercase tracking-wider text-brand-gold">Integrations</p>
+                {integrationStatus.supabaseAdmin && (
+                  <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Live Sync
+                  </span>
+                )}
+              </div>
+              <ul className="mt-2 space-y-1 text-neutral-300">
+                <li>Supabase DB: {integrationStatus.supabaseAdmin ? "Connected" : "Awaiting Keys"}</li>
+                <li>Razorpay: {integrationStatus.razorpay ? "Connected" : "Awaiting Keys"}</li>
+                <li>WhatsApp API: {integrationStatus.whatsapp ? "Connected" : "Awaiting Keys"}</li>
+              </ul>
+            </>
+          )}
+          <div className={cn("flex items-center justify-between", !isStatusStaff && "mt-4 border-t border-neutral-800 pt-3")}>
+            {!isStatusStaff ? (
+              <Link href="/" className="text-neutral-400 hover:text-white">
+                Storefront
+              </Link>
+            ) : (
+              <span className="text-neutral-400">Status Desk</span>
             )}
-          </div>
-          <ul className="mt-2 space-y-1 text-neutral-300">
-            <li>Supabase DB: {integrationStatus.supabaseAdmin ? "Connected" : "Awaiting Keys"}</li>
-            <li>Razorpay: {integrationStatus.razorpay ? "Connected" : "Awaiting Keys"}</li>
-            <li>WhatsApp API: {integrationStatus.whatsapp ? "Connected" : "Awaiting Keys"}</li>
-          </ul>
-          <div className="mt-4 flex items-center justify-between border-t border-neutral-800 pt-3">
-            <Link href="/" className="text-neutral-400 hover:text-white">
-              Storefront
-            </Link>
             {adminContext && (
               <button
                 type="button"
@@ -154,14 +180,25 @@ export function AdminShell({
       <div className="flex flex-1 flex-col">
         {/* Mobile Top Bar */}
         <header className="flex items-center justify-between border-b border-neutral-200 bg-white px-4 py-3 lg:hidden">
-          <Link href="/admin" className="font-bold text-brand-black">
+          <Link href={isStatusStaff ? "/admin/order-status" : "/admin"} className="font-bold text-brand-black">
             GC ADMIN
           </Link>
-          <div className="flex gap-3 text-xs font-semibold">
-            <Link href="/admin/orders">Orders</Link>
-            <Link href="/admin/products">Products</Link>
-            <Link href="/admin/payments">Payments</Link>
-            <Link href="/admin/reports">Reports</Link>
+          <div className="flex items-center gap-3 text-xs font-semibold">
+            {isStatusStaff ? (
+              <>
+                <Link href="/admin/order-status">Order Status</Link>
+                <button type="button" onClick={handleSignOut} className="text-neutral-500">
+                  Exit
+                </button>
+              </>
+            ) : (
+              <>
+                <Link href="/admin/orders">Orders</Link>
+                <Link href="/admin/products">Products</Link>
+                <Link href="/admin/payments">Payments</Link>
+                <Link href="/admin/reports">Reports</Link>
+              </>
+            )}
           </div>
         </header>
 

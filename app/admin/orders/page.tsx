@@ -24,6 +24,7 @@ export default async function AdminOrdersPage() {
 
   const adminCtx = await getAdminSessionContext();
   if (!adminCtx) redirect("/admin/login");
+  if (adminCtx.roleSlug === "order_status_staff") redirect("/admin/order-status");
 
   const db = createServiceRoleClient()!;
   const { data: orders } = await db

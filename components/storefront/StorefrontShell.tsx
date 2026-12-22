@@ -30,9 +30,9 @@ export async function StorefrontShell({ children }: { children: React.ReactNode 
           <code className="text-brand-gold">.env.local</code> to enable live database persistence, auth, and uploads.
         </div>
       )}
-      <Navbar />
+      <Navbar whatsappNumber={settings.whatsapp_number} />
       <main className="flex-1">{children}</main>
-      <Footer />
+      <Footer settings={settings} />
       <WhatsAppFloat phone={settings.whatsapp_number} />
     </div>
   );

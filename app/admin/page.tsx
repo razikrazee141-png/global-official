@@ -45,6 +45,9 @@ export default async function AdminOverviewPage() {
   if (!adminCtx) {
     redirect("/admin/login");
   }
+  if (adminCtx.roleSlug === "order_status_staff") {
+    redirect("/admin/order-status");
+  }
 
   const db = createServiceRoleClient()!;
   const [{ data: orders }, { data: items }, { data: payments }, { data: refunds }, { data: customers }] =

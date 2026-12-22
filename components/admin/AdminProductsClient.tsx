@@ -1112,7 +1112,7 @@ export function AdminProductsClient({
                       >
                         <img src={img.url} alt="Preview" className="aspect-square w-full object-cover" />
                         {idx === 0 && (
-                          <span className="absolute left-1 top-1 rounded bg-brand-gold px-1.5 py-0.5 text-[10px] font-bold text-brand-black">
+                          <span className="absolute left-1 top-1 rounded bg-brand-red px-1.5 py-0.5 text-[10px] font-bold text-white">
                             Primary
                           </span>
                         )}
