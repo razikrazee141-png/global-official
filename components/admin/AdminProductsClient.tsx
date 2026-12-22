@@ -122,6 +122,8 @@ export function AdminProductsClient({
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [newCategoryDesc, setNewCategoryDesc] = useState("");
+  const [newCategoryImageFile, setNewCategoryImageFile] = useState<File | null>(null);
+  const [newCategoryImagePreview, setNewCategoryImagePreview] = useState<string | null>(null);
   const [categoryBusy, setCategoryBusy] = useState(false);
   const [categoryError, setCategoryError] = useState<string | null>(null);
 
@@ -440,6 +442,37 @@ export function AdminProductsClient({
     }
   };
 
+  const handleCategoryImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setCategoryError(null);
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const check = validateUploadFile(
+      { name: file.name, type: file.type, size: file.size },
+      { allowedMimeTypes: PRODUCT_IMAGE_MIME_TYPES, maxSizeMb: 5 }
+    );
+    if (!check.valid) {
+      setCategoryError(check.error || "Invalid image file. Use JPG, PNG, or WEBP.");
+      e.target.value = "";
+      return;
+    }
+
+    if (newCategoryImagePreview) {
+      URL.revokeObjectURL(newCategoryImagePreview);
+    }
+    setNewCategoryImageFile(file);
+    setNewCategoryImagePreview(URL.createObjectURL(file));
+    e.target.value = "";
+  };
+
+  const clearCategoryImage = () => {
+    if (newCategoryImagePreview) {
+      URL.revokeObjectURL(newCategoryImagePreview);
+    }
+    setNewCategoryImageFile(null);
+    setNewCategoryImagePreview(null);
+  };
+
   const handleCreateCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     setCategoryError(null);
@@ -449,12 +482,32 @@ export function AdminProductsClient({
     }
     setCategoryBusy(true);
     try {
+      let imageUrl: string | null = null;
+      if (newCategoryImageFile) {
+        const fd = new FormData();
+        fd.append("files", newCategoryImageFile);
+        const uploadRes = await fetch("/api/admin/products/upload", {
+          method: "POST",
+          body: fd,
+        });
+        const uploadData = (await uploadRes.json()) as {
+          uploaded?: Array<{ publicUrl: string }>;
+          error?: string;
+        };
+        if (!uploadRes.ok || !uploadData.uploaded?.[0]?.publicUrl) {
+          setCategoryError(uploadData.error || "Category image upload failed.");
+          return;
+        }
+        imageUrl = uploadData.uploaded[0].publicUrl;
+      }
+
       const res = await fetch("/api/admin/categories", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: newCategoryName.trim(),
           description: newCategoryDesc.trim() || null,
+          image_url: imageUrl,
         }),
       });
       const data = (await res.json()) as { category?: Category; error?: string };
@@ -466,6 +519,7 @@ export function AdminProductsClient({
         setForm((prev) => ({ ...prev, category_id: created.id }));
         setNewCategoryName("");
         setNewCategoryDesc("");
+        clearCategoryImage();
         setBanner({ type: "success", text: `Category "${created.name}" added.` });
         await refreshProducts();
       }
@@ -1381,6 +1435,36 @@ export function AdminProductsClient({
                   className="mt-1 bg-white"
                 />
               </div>
+              <div>
+                <Label htmlFor="cat-new-image">Category Image (Optional)</Label>
+                <div className="mt-1 flex items-center gap-3">
+                  {newCategoryImagePreview ? (
+                    <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-neutral-200 bg-white">
+                      <img
+                        src={newCategoryImagePreview}
+                        alt="Category preview"
+                        className="h-full w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={clearCategoryImage}
+                        aria-label="Remove category image"
+                        className="absolute right-0.5 top-0.5 rounded-full bg-black/70 p-0.5 text-white hover:bg-black"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ) : null}
+                  <Input
+                    id="cat-new-image"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleCategoryImageSelect}
+                    className="bg-white text-xs file:mr-3 file:rounded file:border-0 file:bg-brand-black file:px-3 file:py-1 file:text-xs file:font-semibold file:text-white"
+                  />
+                </div>
+                <p className="mt-1 text-[11px] text-neutral-500">JPG, PNG, or WEBP up to 5 MB.</p>
+              </div>
               {categoryError && (
                 <p className="rounded-md bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
                   {categoryError}
@@ -1399,13 +1483,26 @@ export function AdminProductsClient({
               {categoryList.map((cat) => (
                 <div
                   key={cat.id}
-                  className="flex items-center justify-between rounded-lg border border-neutral-200 px-3 py-2.5 text-sm"
+                  className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 px-3 py-2.5 text-sm"
                 >
-                  <div>
-                    <p className="font-semibold text-brand-black">{cat.name}</p>
-                    {cat.description && (
-                      <p className="text-xs text-neutral-500">{cat.description}</p>
+                  <div className="flex items-center gap-3">
+                    {cat.image_url ? (
+                      <img
+                        src={cat.image_url}
+                        alt={cat.name}
+                        className="h-10 w-10 shrink-0 rounded-md border border-neutral-200 bg-white object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-dashed border-neutral-300 bg-neutral-50 text-[10px] font-semibold text-neutral-400">
+                        IMG
+                      </div>
                     )}
+                    <div>
+                      <p className="font-semibold text-brand-black">{cat.name}</p>
+                      {cat.description && (
+                        <p className="text-xs text-neutral-500">{cat.description}</p>
+                      )}
+                    </div>
                   </div>
                   <Button
                     type="button"

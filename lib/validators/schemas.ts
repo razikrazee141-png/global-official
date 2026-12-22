@@ -204,4 +204,5 @@ export const categoryUpsertSchema = z.object({
   name: z.string().trim().min(2, "Category name is required").max(80),
   slug: z.string().trim().max(100).optional(),
   description: z.string().trim().max(300).nullable().optional(),
+  image_url: z.string().trim().max(1000).nullable().optional(),
 });

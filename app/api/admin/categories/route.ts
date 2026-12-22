@@ -66,6 +66,7 @@ export async function POST(request: Request) {
       name: parsed.data.name,
       slug,
       description: parsed.data.description || null,
+      image_url: parsed.data.image_url || null,
       display_order: nextOrder,
       is_active: true,
     })
@@ -87,6 +88,7 @@ export async function POST(request: Request) {
     details: { name: category.name, slug: category.slug },
   });
 
+  revalidatePath("/");
   revalidatePath("/categories");
   revalidatePath("/products");
   revalidatePath("/admin/products");
@@ -123,6 +125,7 @@ export async function DELETE(request: Request) {
     entityId: id,
   });
 
+  revalidatePath("/");
   revalidatePath("/categories");
   revalidatePath("/products");
   revalidatePath("/admin/products");
